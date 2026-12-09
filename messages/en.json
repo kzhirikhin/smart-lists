@@ -313,5 +313,9 @@
     "label": "Current state",
     "placeholder": "For example, waiting for a reply",
     "error": "Could not save current state"
+  },
+  "LocalFirst": {
+    "language": "Language",
+    "placeholder": "Your lists will appear here soon. They will be stored only on this device."
   }
 }

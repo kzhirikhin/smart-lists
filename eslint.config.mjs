@@ -53,6 +53,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Новое local-first приложение со своими зависимостями и своим конфигом
+    // ESLint (`local-first/eslint.config.js`), проверяется отдельной job CI.
+    "local-first/**",
   ]),
 ]);
 

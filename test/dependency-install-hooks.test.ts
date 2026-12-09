@@ -19,9 +19,10 @@
  * но установок в проекте не пять, а шесть: шестую выполняет сборщик Vercel, и
  * `vercel.json` — не workflow, поэтому в область проверки не попадал. Хуки там
  * исполнялись. Отсюда правило: контракт описывает **все места, где ставятся
- * зависимости**, а не один каталог. Сейчас таких мест два, и оба перечислены
- * ниже явно — новое придётся добавить сюда руками, но тогда об этом хотя бы
- * будет видно из диффа.
+ * зависимости**, а не один каталог. Сейчас таких мест три: каталог workflow,
+ * `vercel.json` старого приложения и `local-first/vercel.json` нового (у него
+ * свой проект Vercel со своей установкой). Все перечислены ниже явно — новое
+ * придётся добавить сюда руками, но тогда об этом хотя бы будет видно из диффа.
  */
 
 import { readFileSync, readdirSync } from "node:fs";
@@ -85,6 +86,35 @@ describe("установка зависимостей не исполняет ч
     expect([...(file?.body ?? "").matchAll(INSTALL_COMMAND)]).not.toHaveLength(
       0,
     );
+  });
+});
+
+describe("сборка нового local-first приложения на Vercel ставит зависимости без хуков", () => {
+  const vercel = JSON.parse(
+    readFileSync(`${repoRoot}local-first/vercel.json`, "utf8"),
+  ) as Partial<{ installCommand: string }>;
+  const localPackage = JSON.parse(
+    readFileSync(`${repoRoot}local-first/package.json`, "utf8"),
+  ) as { scripts?: Record<string, string> };
+
+  it("задаёт installCommand явно и без install-хуков", () => {
+    const installs = [
+      ...(vercel.installCommand ?? "").matchAll(INSTALL_COMMAND),
+    ].map((match) => match[0]);
+
+    expect(installs).not.toHaveLength(0);
+    for (const install of installs) {
+      expect(install).toContain("--ignore-scripts");
+    }
+  });
+
+  // Свой хук компенсировать было бы нечем: --ignore-scripts молча погасил бы
+  // его и в CI, и на Vercel. Появится нужда — вызывать шаг явно, как prisma
+  // generate в старом приложении.
+  it("не опирается на собственные install-хуки", () => {
+    for (const hook of ["preinstall", "install", "postinstall", "prepare"]) {
+      expect(localPackage.scripts?.[hook]).toBeUndefined();
+    }
   });
 });
 
