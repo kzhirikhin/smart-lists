@@ -1,3 +1,6 @@
+// Политика Trusted Types ставится первой, до любого кода, создающего воркеры.
+import "./trusted-types";
+
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 

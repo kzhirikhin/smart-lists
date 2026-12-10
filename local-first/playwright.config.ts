@@ -23,7 +23,7 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `npm run build && npm run preview -- --host 127.0.0.1`,
+    command: `npm run build -- --mode e2e && npm run preview -- --host 127.0.0.1`,
     url: baseURL,
     reuseExistingServer: !isCI,
     timeout: 120_000,
