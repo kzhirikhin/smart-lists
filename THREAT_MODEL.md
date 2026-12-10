@@ -1,6 +1,6 @@
 # Threat Model — Smart Lists
 
-**Актуальная сводка: 2026-11-12 (OpenTelemetry выложен; exact FIPS VEX и serving scan проверены).** STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
+**Актуальная сводка: 2026-12-10 (FastAPI Python 3.14.11 подготовлен, не выложен; serving scan красный с 2026-11-25).** Предыдущая: 2026-11-12 (OpenTelemetry выложен; exact FIPS VEX и serving scan проверены). STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
 
 **Image-scan 2026-11-04 / production-исправление 2026-11-05 (A110).**
 [Run 41816747488](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/41816747488)
@@ -53,6 +53,21 @@ Vercel — A51, своя запись Dependabot с выдержкой), job `lo
 секретов и прав записи, обязательная для `gate`, и строгая CSP с Trusted Types
 (A118). Отдельный проект Vercel создаёт владелец; до его проверки live-заголовки
 unknown. Старое приложение, его границы и production не меняются.
+
+## FastAPI Python 3.14.11 и glibc deb13u5 (2026-12-10, A110/A117)
+
+Recurring scan exact serving child 7faf8be3…9c581d7c красный с
+[run 45616744042](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/45616744042)
+(2026-11-25; повторно 47016806417 и 48349720091): libc6/libc-bin
+2.41-12+deb13u4, CVE-2026-19499 и CVE-2026-5435 (High) получили fix
+deb13u5 и перестали быть advisory по A100. Это работа gate, а не новый
+gap контроля. Пересборка блокировалась CVE-2026-119170 (exact VEX не
+переносится), поэтому deploy 47064274910 с OpenTelemetry 1.45.3 тоже не
+выложен. FastAPI PR поднимает builder/runtime/CI до Python 3.14.11, где
+CVE-2026-119170 исправлена официально; базовый образ несёт glibc deb13u6.
+421 pytest в python:3.14.11-slim прошли; локальный Grype не выполнен.
+Границы доверия, активы, IAM и состав данных не меняются. Остаток
+приоритета 2 закрывается только после deploy и независимого serving scan.
 
 ## OpenTelemetry rollout и exact FIPS VEX (2026-11-12, A113/A115–A117)
 
