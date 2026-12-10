@@ -27,8 +27,30 @@ const sitewideHeaders = Object.fromEntries(
     .flatMap((rule) => rule.headers.map(({ key, value }) => [key, value])),
 );
 
-export default defineConfig({
+/**
+ * Точки входа сборки. Страница `e2e.html` открывает тестам прямой доступ к
+ * хранилищу и поэтому собирается только в режиме `e2e`; production-сборка
+ * её не содержит, что закреплено тестом `build-inputs.test.ts`.
+ */
+export function buildInputs(mode: string): Record<string, string> {
+  const inputs: Record<string, string> = {
+    index: fileURLToPath(new URL("./index.html", import.meta.url)),
+  };
+  if (mode === "e2e") {
+    inputs.e2e = fileURLToPath(new URL("./e2e.html", import.meta.url));
+  }
+  return inputs;
+}
+
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: { input: buildInputs(mode) },
+  },
+  worker: { format: "es" },
+  // Evolu грузит SQLite (wasm) сам; предварительная сборка Vite в dev ломает
+  // пути к wasm-файлу.
+  optimizeDeps: { exclude: ["@evolu/sqlite-wasm", "kysely"] },
   server: {
     // Словари лежат в корне репозитория, общем со старым приложением.
     fs: {
@@ -41,4 +63,4 @@ export default defineConfig({
   preview: {
     headers: sitewideHeaders,
   },
-});
+}));

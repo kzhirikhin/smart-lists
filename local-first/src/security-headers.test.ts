@@ -36,13 +36,22 @@ describe("Content-Security-Policy", () => {
   });
 
   it("исполняет скрипты и стили только своего origin", () => {
-    expect(csp.get("script-src")).toEqual(["'self'"]);
+    // 'wasm-unsafe-eval' разрешает только компиляцию WebAssembly (SQLite
+    // локальной базы); eval и new Function он не открывает.
+    expect(csp.get("script-src")).toEqual(["'self'", "'wasm-unsafe-eval'"]);
     expect(csp.get("style-src")).toEqual(["'self'"]);
+  });
+
+  it("воркеры и запросы — только к своему origin", () => {
+    // Синхронизации пока нет: connect-src нужен только для загрузки wasm.
+    // Появление relay расширит его ровно одним адресом.
+    expect(csp.get("worker-src")).toEqual(["'self'"]);
+    expect(csp.get("connect-src")).toEqual(["'self'"]);
   });
 
   it("не содержит послаблений ни в одной директиве", () => {
     for (const [directive, sources] of csp) {
-      for (const weak of ["'unsafe-inline'", "'unsafe-eval'", "*", "data:", "http:", "https:"]) {
+      for (const weak of ["'unsafe-inline'", "'unsafe-eval'", "'allow-duplicates'", "*", "data:", "blob:", "http:", "https:", "ws:", "wss:"]) {
         expect(sources, `${directive} содержит ${weak}`).not.toContain(weak);
       }
     }
@@ -50,7 +59,10 @@ describe("Content-Security-Policy", () => {
 
   it("требует Trusted Types для DOM-синков", () => {
     expect(csp.get("require-trusted-types-for")).toEqual(["'script'"]);
-    expect(csp.get("trusted-types")).toEqual(["'none'"]);
+    // Единственная разрешённая политика — `default` (src/trusted-types.ts):
+    // через неё проходят только адреса воркеров Evolu. Без
+    // 'allow-duplicates' вторую политику создать нельзя.
+    expect(csp.get("trusted-types")).toEqual(["default"]);
   });
 
   it("запрещает base, плагины, формы и встраивание", () => {

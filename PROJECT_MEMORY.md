@@ -2,7 +2,7 @@
 
 > Живой снимок устойчивых знаний о проекте. Перед работой сверяй его с кодом и обновляй после существенных изменений.
 
-**Последнее обновление:** 2026-12-10 (local-first: каркас нового приложения в `local-first/`)
+**Последнее обновление:** 2026-12-10 (local-first: слой данных на Evolu в `local-first/src/data/`)
 
 FastAPI OpenTelemetry API 1.45.1 выложен signed source 5b6eb992 через exact
 promotion 43188890883. Serving — insights-api-00071-2kt, child 7faf8be3…9c581d7c,
@@ -223,6 +223,21 @@ Trusted Types — в `local-first/vercel.json`, `vite preview` отдаёт те
 идёт под ними. Команды в папке: `npm ci --ignore-scripts`, `npm run lint`,
 `typecheck`, `test`, `test:e2e`. Корневые tsconfig и ESLint папку исключают.
 Типы Evolu 8.30 проверены на TypeScript 6.0.3: работают при `skipLibCheck`.
+
+Слой данных (этап 2, без интерфейса) — `local-first/src/data/`: схема Evolu
+(`schema.ts`), открытие базы InstantStart без синхронизации (`database.ts`),
+операции бывшего `ListsApi` с теми же кодами ошибок (`store.ts`), чистые правила
+(`rules.ts`) и дробные ключи порядка (`order.ts`). Реестр пространств — у
+AppOwner; содержимое пространства — у ShardOwner, выведенного из фразы по
+случайному `shardKey`; основное пространство без строки, id детерминирован.
+Удаление — в корзину (`trashedAt`) на 30 дней, затем `isDeleted`; содержимое
+удалённого контейнера в корзине вместе с ним производно, без отметок. Статус
+родителя выводится при чтении. Заметка хранит `noteRev`/`noteBaseRev`: вместо
+числовой версии ожидаемая ревизия, проигравшая при синхронизации версия
+определяется по истории Evolu. Тесты слоя — E2E `e2e/storage.e2e.ts` через
+страницу `e2e.html`, которая собирается только `vite build --mode e2e`.
+Политика Trusted Types `default` (`src/trusted-types.ts`) пропускает только
+воркеры Evolu.
 
 ## Выпуск зависимостей (2026-11-11)
 
