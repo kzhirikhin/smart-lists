@@ -1,6 +1,6 @@
 # Threat Model — Smart Lists
 
-**Актуальная сводка: 2026-12-10 (FastAPI Python 3.14.11 подготовлен, не выложен; serving scan красный с 2026-11-25).** Предыдущая: 2026-11-12 (OpenTelemetry выложен; exact FIPS VEX и serving scan проверены). STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
+**Актуальная сводка: 2026-12-10 (FastAPI Python 3.14.11 выложен, serving scan PASS; FIPS VEX/promotion/probes удалены).** Предыдущая: 2026-11-12 (OpenTelemetry выложен; exact FIPS VEX и serving scan проверены). STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
 
 **Image-scan 2026-11-04 / production-исправление 2026-11-05 (A110).**
 [Run 41816747488](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/41816747488)
@@ -54,7 +54,7 @@ Vercel — A51, своя запись Dependabot с выдержкой), job `lo
 (A118). Отдельный проект Vercel создаёт владелец; до его проверки live-заголовки
 unknown. Старое приложение, его границы и production не меняются.
 
-## FastAPI Python 3.14.11 и glibc deb13u5 (2026-12-10, A110/A117)
+## FastAPI Python 3.14.11 и glibc deb13u5 (2026-12-10, A110; A115–A117 сняты)
 
 Recurring scan exact serving child 7faf8be3…9c581d7c красный с
 [run 45616744042](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/45616744042)
@@ -63,13 +63,24 @@ Recurring scan exact serving child 7faf8be3…9c581d7c красный с
 deb13u5 и перестали быть advisory по A100. Это работа gate, а не новый
 gap контроля. Пересборка блокировалась CVE-2026-119170 (exact VEX не
 переносится), поэтому deploy 47064274910 с OpenTelemetry 1.45.3 тоже не
-выложен. FastAPI PR поднимает builder/runtime/CI до Python 3.14.11, где
+выложен. FastAPI PR #113 поднял builder/runtime/CI до Python 3.14.11, где
 CVE-2026-119170 исправлена официально; базовый образ несёт glibc deb13u6.
-421 pytest в python:3.14.11-slim прошли; локальный Grype не выполнен.
-Границы доверия, активы, IAM и состав данных не меняются. Остаток
-приоритета 2 закрывается только после deploy и независимого serving scan.
+[Deploy 48471762083](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/48471762083):
+pre-deploy Grype PASS, insights-api-00072-bmx получает 100% трафика.
+[Serving scan 48472232335](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/48472232335)
+по child e425c82d…c2465: provenance/evidence и policy PASS, блокирующих 0,
+advisory High=57, VEX/waiver=0 (M на дату проверки).
 
-## OpenTelemetry rollout и exact FIPS VEX (2026-11-12, A113/A115–A117)
+Затем удалены exact VEX 7faf8be3…, ручной promote-reviewed-otel.yml с record,
+metadata-only FIPS guard в recurring scan и opt-in job fips_probe со скриптами
+и тестами. Это сужает поверхность: у deploy остаётся один путь в Cloud Run
+(обычный build gate, TB12), а scanner больше не исполняет exact image в
+Docker sandbox (TB11). A115–A117 сняты; новые границы, активы, IAM и состав
+данных не появились.
+
+## OpenTelemetry rollout и exact FIPS VEX (2026-11-12, A113/A115–A117; история)
+
+> Исторический раздел: promotion, VEX, guard и probes удалены 2026-12-10 (см. выше).
 
 OpenTelemetry API 1.45.1 из FastAPI PR #102/source 5b6eb992 опубликован
 через [promotion 43188890883](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/43188890883).
@@ -477,9 +488,7 @@ flowchart LR
     G -->|TB8: backup OIDC| K[S3 backups]
     G -->|TB11/TB12: image / provenance / SBOM| A[Artifact Registry]
     A -->|exact digest deploy| F
-    G -->|TB12: build deploy / exact reviewed promotion| F
-    A -->|TB11: exact child без credentials| GP[Docker sandbox CI]
-    GP -->|cold package/FIPS evidence| G
+    G -->|TB12: build deploy| F
     G -->|TB9: проверенный SHA| Q[Vercel Preview]
     PB[Chromium / local pilot] -->|TZ1: synthetic Session| Z[ZAP / internal network]
     Z --> LN[Next production build / local]
@@ -508,8 +517,8 @@ flowchart LR
 | TB8 | backup workflow → S3 | OIDC/ограниченная роль; клиент PGDG по HTTPS с отдельным signed-by (A108). External trust/bucket policy unknown |
 | TB9 | main CI → preview → Vercel | защищённый workflow синхронизирует проверенный SHA; branch/rulesets unknown |
 | TB10 | workflow → Neon enforcement | target guards, Environment, catalog contract, locks, транзакционный apply; среды отдельно |
-| TB11 | scanner → metadata / Registry / sandbox | traffic/tagged revisions, offline evidence, opt-in cold probes и selected runtime guard A115–A117; read-only IAM — отдельная проверка |
-| TB12 | deploy → Registry → Cloud Run | обычный build gate и narrow manual promotion A117: exact signature/SBOM/fresh policy/runtime; вне workflow ручная выкладка не запрещена Binary Authorization |
+| TB11 | scanner → metadata / Registry / sandbox | traffic/tagged revisions и offline evidence без исполнения image (cold probes/guard A115–A117 сняты 2026-12-10); read-only IAM — отдельная проверка |
+| TB12 | deploy → Registry → Cloud Run | обычный build gate (manual promotion A117 снят 2026-12-10); вне workflow ручная выкладка не запрещена Binary Authorization |
 | TZ1 | тестовый браузер → локальный ZAP → тестовое приложение | Отдельный Docker project/БД, internal network, localhost proxy/API без published ports; 22 выбранных сценария, не весь HTTP/API; A103 |
 | TZ2 | память ZAP → сборщик → локальные отчёты | Конечные словари признаков, строгая схема, лимиты размера, экранирование HTML/Markdown; raw headers/body/session DB/trace не экспортируются. Неизвестное несопоставимо, error запрещает детальный экспорт. A104 |
 | TZ3 | default branch / PR-runner → CI publisher → GitHub artifacts | Обычные blobs trusted checkout, без PR fallback; повторная схема и генерация отчёта, точный upload allowlist, stdlib error fallback. Независимый advisory workflow без боевых secrets/OIDC/write; runner/workflow-код доверен, произвольный PR host-код этим не sandboxed. PR completed/error/incomplete/skipped и trusted main после merge подтверждены 2026-10-17; A105 |
