@@ -2,7 +2,7 @@
 
 > Живой снимок устойчивых знаний о проекте. Перед работой сверяй его с кодом и обновляй после существенных изменений.
 
-**Последнее обновление:** 2026-12-09 (принят план перехода на local-first; код не менялся)
+**Последнее обновление:** 2026-12-10 (local-first: каркас нового приложения в `local-first/`)
 
 FastAPI OpenTelemetry API 1.45.1 выложен signed source 5b6eb992 через exact
 promotion 43188890883. Serving — insights-api-00071-2kt, child 7faf8be3…9c581d7c,
@@ -212,6 +212,17 @@ Pusher, S3, FastAPI/Vertex AI) удаляется только после пер
 отдельному подтверждению каждого необратимого шага. Решения прошлой попытки
 (Codex, код не сохранился) не считаются принятыми. Всё описанное ниже в этом
 файле — по-прежнему текущее состояние.
+
+Каркас (этап 1) лежит в `local-first/`: Vite 8, React 19, TypeScript 6
+strict, Tailwind 4, `use-intl` с общими `messages/*.json` (ключи `LocalFirst.*`),
+ESLint 10. Свой `package.json` и lock (собирается в `node:24` с
+`--before` на семь дней назад), Node >= 24.20. Язык и тема — настройки
+устройства в localStorage, не часть адреса; `public/theme-init.js` применяет
+тему до отрисовки и дублирует правило `src/theme.ts`. Заголовки и CSP с
+Trusted Types — в `local-first/vercel.json`, `vite preview` отдаёт те же, и E2E
+идёт под ними. Команды в папке: `npm ci --ignore-scripts`, `npm run lint`,
+`typecheck`, `test`, `test:e2e`. Корневые tsconfig и ESLint папку исключают.
+Типы Evolu 8.30 проверены на TypeScript 6.0.3: работают при `skipLibCheck`.
 
 ## Выпуск зависимостей (2026-11-11)
 

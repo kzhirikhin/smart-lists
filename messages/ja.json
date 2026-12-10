@@ -313,5 +313,9 @@
     "label": "現状",
     "placeholder": "例：返答待ち",
     "error": "現状を保存できませんでした"
+  },
+  "LocalFirst": {
+    "language": "言語",
+    "placeholder": "まもなくここにリストが表示されます。リストはこの端末にのみ保存されます。"
   }
 }

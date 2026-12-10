@@ -68,6 +68,30 @@ updates:
         update-types:
           - "version-update:semver-major"
 
+  # Новое local-first приложение: свой package.json и lock, поэтому отдельная
+  # запись с теми же правилами — выдержка, группы, мажоры руками. Без неё
+  # зависимости папки, включая будущий Evolu с криптографией, не обновлялись
+  # бы вовсе.
+  - package-ecosystem: npm
+    directory: "/local-first"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+    cooldown:
+      default-days: 7
+
+    groups:
+      dev-dependencies:
+        dependency-type: development
+      production-dependencies:
+        dependency-type: production
+
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
   # Actions — та же поверхность: скомпрометированный action исполняется в CI с
   # правами workflow. Пины стоят по полному SHA, Dependabot умеет их двигать
   # вместе с комментарием версии.

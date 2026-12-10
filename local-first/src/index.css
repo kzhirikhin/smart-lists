@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+/* Тёмная тема по классу на <html>, как в старом приложении (next-themes). */
+@custom-variant dark (&:is(.dark *));
+
+/* Нативные элементы (списки select, полосы прокрутки) следуют теме. */
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  body {
+    @apply bg-neutral-50 text-neutral-950 dark:bg-zinc-950 dark:text-zinc-50;
+  }
+}

@@ -149,7 +149,13 @@ export function verifyGate({ mode, eventName, results }) {
     requireResult(results, "dependencyReview", "skipped");
   }
 
-  const heavyJobs = ["securityStatic", "checks", "integration", "e2e"];
+  const heavyJobs = [
+    "securityStatic",
+    "checks",
+    "integration",
+    "e2e",
+    "localFirst",
+  ];
   if (mode === "docs") {
     requireResult(results, "docs", "success");
     for (const job of heavyJobs) requireResult(results, job, "skipped");
@@ -196,6 +202,7 @@ function main() {
         checks: process.env.CI_CHECKS_RESULT,
         integration: process.env.CI_INTEGRATION_RESULT,
         e2e: process.env.CI_E2E_RESULT,
+        localFirst: process.env.CI_LOCAL_FIRST_RESULT,
         secrets: process.env.CI_SECRETS_RESULT,
         dependencyReview: process.env.CI_DEPENDENCY_REVIEW_RESULT,
       },

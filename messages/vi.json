@@ -313,5 +313,9 @@
     "label": "Tình hình hiện tại",
     "placeholder": "Ví dụ: đang chờ phản hồi",
     "error": "Không thể lưu tình hình hiện tại"
+  },
+  "LocalFirst": {
+    "language": "Ngôn ngữ",
+    "placeholder": "Danh sách của bạn sẽ sớm xuất hiện ở đây. Chúng sẽ chỉ được lưu trên thiết bị này."
   }
 }
