@@ -196,8 +196,12 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
         />
       </div>
       {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
-          каждого пространства своё. */}
-      <SpaceLists key={current.id} db={db} store={store} />
+          каждого пространства своё. Новое содержимое проявляется
+          (`content-enter`): без облака смена мгновенна и иначе выглядит
+          рывком. */}
+      <div key={current.id} className="content-enter">
+        <SpaceLists db={db} store={store} />
+      </div>
     </>
   );
 }

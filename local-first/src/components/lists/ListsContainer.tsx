@@ -73,7 +73,7 @@ import {
   beginDrag,
   endDrag,
 } from "@/lib/drag-gate";
-import { randomUUID } from "@/lib/uuid";
+import { useAppearing } from "@/lib/appearing";
 import {
   parseCollapsedIds,
   pruneCollapsedIds,
@@ -113,13 +113,15 @@ type SortableListCardProps = {
   showHandle: boolean;
   disabled: boolean;
   isCollapsed: boolean;
+  /** Карточка только что появилась — проиграть `card-enter`. */
+  isAppearing: boolean;
   dragLabel: string;
   children: (dragHandle: ReactNode) => ReactNode;
 };
 
 const SortableListCard = forwardRef<HTMLDivElement, SortableListCardProps>(
   function SortableListCard(
-    { list, showHandle, disabled, isCollapsed, dragLabel, children },
+    { list, showHandle, disabled, isCollapsed, isAppearing, dragLabel, children },
     presenceRef,
   ) {
     const {
@@ -185,7 +187,11 @@ const SortableListCard = forwardRef<HTMLDivElement, SortableListCardProps>(
           isDragging ? (isCollapsed ? "visible" : "hidden") : "idle"
         }
       >
-        {children(dragHandle)}
+        {/* Масштаб — на внутренней обёртке: трансформ внешнего узла занят
+            dnd-kit. */}
+        <div className={isAppearing ? "card-enter" : undefined}>
+          {children(dragHandle)}
+        </div>
       </motion.div>
     );
   },
@@ -485,15 +491,6 @@ export default function ListsContainer({
   );
 
   /**
-   * Карта стабильных ключей для рендера карточек списков.
-   * Сопоставляет listId → renderKey, чтобы при замене temp-списка реальным
-   * React видел тот же ключ и не запускал exit/enter анимацию.
-   * Хранится в состоянии (обновляется иммутабельно), а не в ref:
-   * читать ref во время рендера запрещено (react-hooks/refs).
-   */
-  const [stableKeys, setStableKeys] = useState(() => new Map<string, string>());
-
-  /**
    * Оптимистичный список всех списков покупок.
    *
    * Reducer обрабатывает обычные CRUD-действия и две операции порядка:
@@ -642,6 +639,9 @@ export default function ListsContainer({
       return true;
     });
   }, [optimisticLists]);
+
+  /** Списки, появившиеся после первого показа, — для анимации. */
+  const appearingListIds = useAppearing(uniqueLists.map((list) => list.id));
 
   /**
    * Справочник списков для переноса записей между списками.
@@ -1144,87 +1144,24 @@ export default function ListsContainer({
    */
   const handleCreateList = useCallback(
     async (title: string) => {
-      const tempListId = `temp-${randomUUID()}`;
-
-      // Если активна группа — оптимистично включаем список в неё сразу
-      const activeGroup = activeGroupId
-        ? (groups.find((g) => g.id === activeGroupId) ?? null)
-        : null;
-      const firstPosition = activeGroupId
-        ? Math.min(
-            ...uniqueLists
-              .map(
-                (list) =>
-                  list.groups.find((group) => group.id === activeGroupId)
-                    ?.position,
-              )
-              .filter((position): position is number => position !== undefined),
-            1,
-          )
-        : 1;
-
-      // Оптимистичный объект с временным ID и данными текущего пользователя
-      const optimisticList: ListData = {
-        id: tempListId,
-        title,
-        note: null,
-        noteVersion: null,
-        items: [],
-        groups: activeGroup
-          ? [{ ...activeGroup, position: firstPosition - 1 }]
-          : [],
-      };
-
-      // Регистрируем стабильный ключ для рендера: tempId → tempId
-      setStableKeys((prev) => new Map(prev).set(tempListId, tempListId));
-
-      startTransition(() => {
-        setOptimisticLists({ action: "add", list: optimisticList });
-      });
-
-      // Передаём активную группу — список подключится к ней сразу
+      // Без временной карточки: локальное хранилище отвечает за десятки
+      // миллисекунд, а карточка, которая сначала временная, а потом
+      // настоящая, появлялась бы дважды. Настоящую приносит живая подписка.
+      // Активная группа передаётся, чтобы список сразу оказался в ней.
       const result = await api.createList({ title, groupId: activeGroupId });
-
       if (!result || !result.success) {
-        startTransition(() => {
-          setOptimisticLists({ action: "delete", listId: tempListId });
-        });
         toast.error(
           result?.error === "tooLong"
             ? t("errors.tooLong")
             : result?.error === "listLimitReached"
               ? t("errors.listLimitReached", { max: MAX_LISTS_PER_SPACE })
-              : result?.error === "dailyLimitReached"
-                ? t("errors.dailyLimitReached")
-                : t("errors.createFailed"),
+              : t("errors.createFailed"),
         );
         return { success: false };
       }
-
-      if (!result.list) {
-        startTransition(() => {
-          setOptimisticLists({ action: "delete", listId: tempListId });
-        });
-        toast.error(t("errors.createLoadFailed"));
-        return { success: false };
-      }
-
-      // Переносим стабильный ключ: теперь realId тоже рендерится под tempId
-      const realListId = result.list.id;
-      setStableKeys((prev) => new Map(prev).set(realListId, tempListId));
-
-      // Заменяем временный список реальным объектом из БД
-      startTransition(() => {
-        setOptimisticLists({
-          action: "replace",
-          listId: tempListId,
-          list: result.list,
-        });
-      });
-
       return { success: true };
     },
-    [setOptimisticLists, activeGroupId, groups, uniqueLists, api, t],
+    [activeGroupId, api, t],
   );
 
   /**
@@ -1523,11 +1460,12 @@ export default function ListsContainer({
 
                     return (
                     <SortableListCard
-                      key={stableKeys.get(list.id) ?? list.id}
+                      key={list.id}
                       list={list}
                       showHandle={showDragHandle}
                       disabled={isDragDisabled}
                       isCollapsed={isListCollapsed}
+                      isAppearing={appearingListIds.has(list.id)}
                       dragLabel={t("ariaDragList", {
                         title: list.title,
                       })}

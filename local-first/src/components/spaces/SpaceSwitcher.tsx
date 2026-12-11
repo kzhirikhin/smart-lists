@@ -127,8 +127,10 @@ export default function SpaceSwitcher({
         <span className="min-w-0">
           <span className="block text-xs text-gray-400 dark:text-zinc-500">{t("label")}</span>
           <span
+            // Новый key при смене пространства перезапускает `fade-enter`.
+            key={current?.id}
             data-testid="space-current-name"
-            className="block truncate font-semibold text-gray-800 dark:text-zinc-100"
+            className="fade-enter block truncate font-semibold text-gray-800 dark:text-zinc-100"
           >
             {current ? displayName(current) : t("defaultName")}
           </span>
