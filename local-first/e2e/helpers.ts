@@ -63,16 +63,21 @@ export async function createList(page: Page, title: string): Promise<Locator> {
   await visible(page, "create-list-input").fill(title);
   await visible(page, "create-list-submit").click();
   const cards = listCard(page, title);
+  let id = "";
   await expect
     .poll(async () => {
       const ids = await cards.evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute("data-list-id") ?? ""),
       );
-      return ids.length === 1 && !ids[0]?.startsWith("temp-");
+      const real = ids.find((value) => value && !value.startsWith("temp-"));
+      if (real && ids.every((value) => value === real)) id = real;
+      return Boolean(real) && ids.every((value) => value === real);
     })
     .toBe(true);
-  const id = await cards.getAttribute("data-list-id");
-  return page.locator(`[data-testid="list-card"][data-list-id="${id}"]:visible`);
+  // Уходящая копия временной карточки может ещё доигрывать анимацию.
+  const card = page.locator(`[data-testid="list-card"][data-list-id="${id}"]:visible`);
+  await expect(card).toHaveCount(1);
+  return card;
 }
 
 /**

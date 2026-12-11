@@ -250,7 +250,7 @@ AppOwner; содержимое пространства — у ShardOwner, вы�
 (`popLayout`, goober) — см. `src/csp-guards.test.ts`. Тест
 `src/declared-imports.test.ts` требует, чтобы каждый импортируемый пакет был в
 `local-first/package.json`: иначе Node молча нашёл бы его в корневом
-`node_modules`. E2E интерфейса — `e2e/lists.e2e.ts`; перезагружают страницу только после `data-saving="false"` на `local-home` (счётчик незавершённых операций в `lists-api.ts`): интерфейс оптимистичен, и ранняя перезагрузка обрывает запись.
+`node_modules`. Пространство в адресе `/s/<id>` (свой роутер `src/router.ts`, `vercel.json` отдаёт `index.html` на любой путь); адрес без пространства или с неизвестным id ведёт в последнее открытое (`lastSpaceId` в localStorage), иначе в основное. E2E интерфейса — `e2e/lists.e2e.ts` и `e2e/spaces.e2e.ts`; перезагружают страницу только после `data-saving="false"` на `local-home` (счётчик незавершённых операций в `lists-api.ts`): интерфейс оптимистичен, и ранняя перезагрузка обрывает запись.
 
 ## Выпуск зависимостей (2026-11-11)
 

@@ -1,20 +1,30 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
 import HeaderSettings from "@/components/layout/HeaderSettings";
 import ListsContainer from "@/components/lists/ListsContainer";
 import ListsSkeleton from "@/components/lists/ListsSkeleton";
 import { ListsApiProvider } from "@/components/providers/ListsApiProvider";
+import SpaceSwitcher from "@/components/spaces/SpaceSwitcher";
 import { SettingsProvider } from "@/components/providers/SettingsProvider";
 import ScrollToTop from "@/components/ui/ScrollToTop";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
 import { openDatabase, type Database } from "@/data/database";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
-import { createSpaceStore, createSpacesStore, defaultSpace, type SpaceStore } from "@/data/store";
+import {
+  createSpaceStore,
+  createSpacesStore,
+  type SpaceInfo,
+  type SpacesStore,
+  type SpaceStore,
+} from "@/data/store";
+import { useSpaces } from "@/data/use-spaces";
 import { useSpaceView } from "@/data/use-space-view";
+import { navigate, spaceIdFromPath, spacePath, usePathname } from "@/router";
 
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from "./locale";
+import { readSetting, writeSetting } from "./storage";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Владелец всех списков устройства для компонентов облачной версии. */
@@ -23,22 +33,35 @@ const LOCAL_USER_ID = "local";
 type Boot =
   | { state: "opening" }
   | { state: "failed" }
-  | { state: "ready"; db: Database; store: SpaceStore };
+  | { state: "ready"; db: Database; spaces: SpacesStore };
+
+/** Последнее открытое пространство: в него ведёт адрес без пространства. */
+const LAST_SPACE_KEY = "lastSpaceId";
 
 /**
  * Открытие базы — один раз на вкладку. При запуске заодно окончательно
- * удаляется то, что пролежало в корзине 30 дней; ошибка очистки не мешает
- * работе — она повторится при следующем запуске.
+ * удаляются пространства, пролежавшие в корзине 30 дней; ошибка очистки не
+ * мешает работе — она повторится при следующем запуске.
  */
-let booting: Promise<{ db: Database; store: SpaceStore }> | null = null;
+let booting: Promise<{ db: Database; spaces: SpacesStore }> | null = null;
 function boot() {
   booting ??= openDatabase().then((db) => {
-    const store = createSpaceStore(db, defaultSpace(db));
-    void createSpacesStore(db).purgeExpired().catch(() => undefined);
-    void store.purgeExpired().catch(() => undefined);
-    return { db, store };
+    const spaces = createSpacesStore(db);
+    void spaces.purgeExpired().catch(() => undefined);
+    return { db, spaces };
   });
   return booting;
+}
+
+/** Очистка корзины пространства — при первом его открытии во вкладке. */
+const purgedSpaces = new Set<string>();
+function openSpaceStore(db: Database, space: SpaceInfo): SpaceStore {
+  const store = createSpaceStore(db, space);
+  if (!purgedSpaces.has(space.id)) {
+    purgedSpaces.add(space.id);
+    void store.purgeExpired().catch(() => undefined);
+  }
+  return store;
 }
 
 export function LocalHome({
@@ -55,7 +78,7 @@ export function LocalHome({
   useEffect(() => {
     let active = true;
     boot().then(
-      ({ db, store }) => active && setStatus({ state: "ready", db, store }),
+      ({ db, spaces }) => active && setStatus({ state: "ready", db, spaces }),
       () => active && setStatus({ state: "failed" }),
     );
     return () => {
@@ -114,11 +137,68 @@ export function LocalHome({
             {t("storageError")}
           </p>
         )}
-        {status.state === "ready" && <SpaceLists db={status.db} store={status.store} />}
+        {status.state === "ready" && <ReadyHome db={status.db} spacesStore={status.spaces} />}
       </main>
       <ScrollToTop />
       <Toaster />
     </SettingsProvider>
+  );
+}
+
+/**
+ * Пространство из адреса. Адрес без пространства или с неизвестным id
+ * (удалённым, с другого устройства) заменяется на последнее открытое, а
+ * если его нет — на основное.
+ */
+function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore }) {
+  const { spaces, refresh } = useSpaces(db, spacesStore);
+  const requestedId = spaceIdFromPath(usePathname());
+  const current = spaces?.find((space) => space.id === requestedId) ?? null;
+  const currentId = current?.id ?? null;
+  const verifiedId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!spaces) return;
+    if (currentId) {
+      writeSetting(LAST_SPACE_KEY, currentId);
+      return;
+    }
+    // Неизвестный id один раз сверяется с базой напрямую: подписка могла
+    // ещё не принести только что созданное пространство. Свежий список
+    // перезапустит эффект, и тогда уже решается, куда вести.
+    if (requestedId && verifiedId.current !== requestedId) {
+      verifiedId.current = requestedId;
+      void refresh();
+      return;
+    }
+    const remembered = readSetting(LAST_SPACE_KEY);
+    const target = spaces.find((space) => space.id === remembered) ?? spaces[0];
+    if (target) navigate(spacePath(target.id), { replace: true });
+  }, [spaces, currentId, requestedId, refresh]);
+
+  // Хранилище зависит только от id и владельца: переименование пространства
+  // не должно сбрасывать открытый вид.
+  const store = useMemo(
+    () => (current ? openSpaceStore(db, current) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- см. выше
+    [db, currentId],
+  );
+
+  if (!spaces || !current || !store) return <ListsSkeleton />;
+  return (
+    <>
+      <div className="mb-5">
+        <SpaceSwitcher
+          db={db}
+          spacesStore={spacesStore}
+          spaces={spaces}
+          currentSpaceId={current.id}
+        />
+      </div>
+      {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
+          каждого пространства своё. */}
+      <SpaceLists key={current.id} db={db} store={store} />
+    </>
   );
 }
 

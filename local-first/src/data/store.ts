@@ -209,16 +209,13 @@ export function defaultSpace(db: Database): SpaceInfo {
 export function createSpacesStore(db: Database) {
   const { evolu, appOwner } = db;
 
-  const loadRows = () =>
-    evolu.loadQuery(
-      createQuery((q) =>
-        q
-          .selectFrom("space")
-          .select(["id", "name", "shardKey", "trashedAt", "isDeleted", "createdAt"])
-          .where("ownerId", "=", appOwner.id),
-      ),
-      { cache: false },
-    );
+  const spacesQuery = createQuery((q) =>
+    q
+      .selectFrom("space")
+      .select(["id", "name", "shardKey", "trashedAt", "isDeleted", "createdAt"])
+      .where("ownerId", "=", appOwner.id),
+  );
+  const loadRows = () => evolu.loadQuery(spacesQuery, { cache: false });
 
   /** Все пространства, включая удалённые в корзину (для корзины и очистки). */
   const loadAll = async (): Promise<SpaceInfo[]> => {
@@ -240,6 +237,9 @@ export function createSpacesStore(db: Database) {
     (await loadAll()).find((space) => space.id === spaceId && !space.isDefault) ?? null;
 
   return {
+    /** Запрос реестра — для подписки на изменения (`useSpaces`). */
+    query: spacesQuery,
+
     /** Пространства, видимые пользователю: основное первым, затем по дате. */
     async list(): Promise<SpaceInfo[]> {
       return (await loadAll()).filter((space) => space.trashedAt === null);

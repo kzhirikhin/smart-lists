@@ -317,6 +317,10 @@
   "LocalFirst": {
     "language": "Ngôn ngữ",
     "deviceHint": "Danh sách chỉ được lưu trên thiết bị này",
-    "storageError": "Không thể mở bộ nhớ trên thiết bị này. Trình duyệt có thể đang ở chế độ riêng tư hoặc chặn dữ liệu trang web."
+    "storageError": "Không thể mở bộ nhớ trên thiết bị này. Trình duyệt có thể đang ở chế độ riêng tư hoặc chặn dữ liệu trang web.",
+    "spaces": {
+      "create": "Tạo không gian",
+      "deleteImpact": "Không gian sẽ được chuyển vào thùng rác cùng các danh sách ({lists}) và nhóm ({groups}). Bạn có thể khôi phục trong vòng 30 ngày."
+    }
   }
 }
