@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
 import HeaderSettings from "@/components/layout/HeaderSettings";
@@ -10,7 +10,7 @@ import ScrollToTop from "@/components/ui/ScrollToTop";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
 import { openDatabase, type Database } from "@/data/database";
-import { createLocalListsApi, toListData } from "@/data/lists-api";
+import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
 import { createSpaceStore, createSpacesStore, defaultSpace, type SpaceStore } from "@/data/store";
 import { useSpaceView } from "@/data/use-space-view";
 
@@ -50,6 +50,7 @@ export function LocalHome({
 }) {
   const t = useTranslations("LocalFirst");
   const [status, setStatus] = useState<Boot>({ state: "opening" });
+  const saving = useSyncExternalStore(subscribeSaving, isSaving);
 
   useEffect(() => {
     let active = true;
@@ -64,7 +65,11 @@ export function LocalHome({
 
   return (
     <SettingsProvider>
-      <main className="mx-auto max-w-7xl p-4 sm:p-10" data-testid="local-home">
+      <main
+        className="mx-auto max-w-7xl p-4 sm:p-10"
+        data-testid="local-home"
+        data-saving={saving}
+      >
         <header className="mb-8 flex items-center justify-between gap-3 rounded-2xl border border-gray-100 bg-white p-3 shadow-sm sm:gap-4 sm:p-5 dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-md dark:shadow-black/40">
           <div className="min-w-0">
             <h1 data-testid="app-title" className="truncate text-lg font-semibold sm:text-xl">

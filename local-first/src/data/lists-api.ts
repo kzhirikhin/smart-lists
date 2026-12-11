@@ -41,7 +41,50 @@ export function toListData(view: SpaceView): { lists: ListData[]; groups: ListGr
   return { lists, groups };
 }
 
+/**
+ * Сколько операций интерфейса ещё не дошли до базы. Интерфейс показывает
+ * изменение сразу, а запись в SQLite завершается чуть позже; признак нужен,
+ * чтобы отличать «показано» от «сохранено» (E2E ждёт его перед перезагрузкой).
+ */
+let pendingWrites = 0;
+const savingListeners = new Set<() => void>();
+
+export function isSaving(): boolean {
+  return pendingWrites > 0;
+}
+
+export function subscribeSaving(listener: () => void): () => void {
+  savingListeners.add(listener);
+  return () => savingListeners.delete(listener);
+}
+
+function track<T>(operation: Promise<T>): Promise<T> {
+  pendingWrites++;
+  for (const listener of savingListeners) listener();
+  return operation.finally(() => {
+    pendingWrites--;
+    for (const listener of savingListeners) listener();
+  });
+}
+
+/** Оборачивает каждую операцию API счётчиком несохранённых изменений. */
+function tracked(api: ListsApi): ListsApi {
+  const wrapped: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(api)) {
+    wrapped[name] =
+      typeof value === "function"
+        ? (...args: unknown[]) =>
+            track(Promise.resolve((value as (...a: unknown[]) => unknown)(...args)))
+        : value;
+  }
+  return wrapped as ListsApi;
+}
+
 export function createLocalListsApi(store: SpaceStore): ListsApi {
+  return tracked(createUntrackedApi(store));
+}
+
+function createUntrackedApi(store: SpaceStore): ListsApi {
   const reloadList = async (listId: string) =>
     toListData(await store.view()).lists.find((list) => list.id === listId);
 

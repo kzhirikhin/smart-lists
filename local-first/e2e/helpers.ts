@@ -140,3 +140,13 @@ export function expectClean(problems: Problems): void {
   expect(problems.csp).toEqual([]);
   expect(problems.errors).toEqual([]);
 }
+
+/**
+ * Перезагрузка после того, как всё показанное дошло до базы: интерфейс
+ * оптимистичен, и ранняя перезагрузка оборвала бы незавершённую запись.
+ */
+export async function reloadSaved(page: Page): Promise<void> {
+  await expect(page.getByTestId("local-home")).toHaveAttribute("data-saving", "false");
+  await page.reload();
+  await expect(visible(page, "create-list-form")).toBeVisible();
+}

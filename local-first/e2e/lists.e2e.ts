@@ -12,6 +12,7 @@ import {
   openListMenu,
   own,
   pinnedRow,
+  reloadSaved,
   visible,
   watchProblems,
 } from "./helpers";
@@ -30,14 +31,14 @@ test("список создаётся, переименовывается и у�
   await expect(visible(page, "lists-empty")).toBeVisible();
 
   const card = await createList(page, "Покупки");
-  await page.reload();
+  await reloadSaved(page);
   await expect(listCard(page, "Покупки")).toHaveCount(1);
 
   await card.getByTestId("list-title").click();
   await card.getByTestId("list-title-input").fill("Покупки на неделю");
   await card.getByTestId("list-title-input").press("Enter");
   await expect(card.getByTestId("list-title")).toHaveText("Покупки на неделю");
-  await page.reload();
+  await reloadSaved(page);
   await expect(listCard(page, "Покупки на неделю")).toHaveCount(1);
 
   const renamed = listCard(page, "Покупки на неделю");
@@ -47,7 +48,7 @@ test("список создаётся, переименовывается и у�
   await (await openListMenu(renamed)).getByTestId("list-delete").click();
   await visible(page, "confirm-modal-confirm").click();
   await expect(visible(page, "list-card")).toHaveCount(0);
-  await page.reload();
+  await reloadSaved(page);
   await expect(visible(page, "lists-empty")).toBeVisible();
   expectClean(problems);
 });
@@ -81,7 +82,7 @@ test("записи: добавление, правка, отметки, стат
   await own(card, "Третья", "item-state-save").click();
   await expect(own(card, "Третья", "item-state-text")).toHaveText("<img src=x onerror=alert(1)>Жду");
 
-  await page.reload();
+  await reloadSaved(page);
   const reloaded = listCard(page, "Дела");
   await expect.poll(() => itemNames(reloaded)).toEqual(["Самая первая", "Третья", "Вторая"]);
   await expect(own(reloaded, "Вторая", "item-toggle")).toHaveAttribute("data-completed", "true");
@@ -93,7 +94,7 @@ test("записи: добавление, правка, отметки, стат
   await (await openItemMenu(reloaded, "Вторая")).getByTestId("item-delete").click();
   await visible(page, "item-delete-confirm").click();
   await expect(itemRow(reloaded, "Вторая")).toHaveCount(0);
-  await page.reload();
+  await reloadSaved(page);
   await expect.poll(() => itemNames(listCard(page, "Дела"))).toEqual(["Самая первая", "Третья"]);
   expectClean(problems);
 });
@@ -116,7 +117,7 @@ test("подпункты: создание и отметка родителя р
   await own(card, "Готовка", "item-toggle").click();
   await expect(own(card, "Готовка", "item-toggle")).toHaveAttribute("data-completed", "true");
 
-  await page.reload();
+  await reloadSaved(page);
   const reloaded = listCard(page, "Ужин");
   await expect(own(reloaded, "Готовка", "item-toggle")).toHaveAttribute("data-completed", "true");
   // Выполненный блок свёрнут; раскрываем и проверяем отметки подпунктов.
@@ -146,7 +147,7 @@ test("заметки списка и записи сохраняются и по
   await itemRow(card, "Пункт").getByTestId("note-save").click();
   await expect(itemRow(card, "Пункт").getByTestId("note-text")).toHaveText("Заметка к пункту");
 
-  await page.reload();
+  await reloadSaved(page);
   const reloaded = listCard(page, "С заметками");
   await reloaded.getByTestId("list-note-toggle").click();
   await expect(reloaded.getByTestId("note-text").first()).toHaveText(note);
@@ -166,7 +167,7 @@ test("порядок записей меняется из меню и сохра
 
   await (await openItemMenu(card, "Три")).getByTestId("item-move-up").click();
   await expect.poll(() => itemNames(card)).toEqual(["Один", "Три", "Два"]);
-  await page.reload();
+  await reloadSaved(page);
   await expect.poll(() => itemNames(listCard(page, "Порядок"))).toEqual(["Один", "Три", "Два"]);
   expectClean(problems);
 });
@@ -193,7 +194,7 @@ test("группа фильтрует списки и хранит свой по
   await (await openListMenu(listCard(page, "Второй"))).getByTestId("list-move-later").click();
   await expect.poll(titles).toEqual(["Первый", "Второй"]);
 
-  await page.reload();
+  await reloadSaved(page);
   await expect(visible(page, "lists-group-view")).toBeVisible();
   await expect.poll(titles).toEqual(["Первый", "Второй"]);
   expectClean(problems);
