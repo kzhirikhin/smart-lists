@@ -15,8 +15,13 @@ import type { SpaceStore } from "./store";
  * там, перерисовка во время перетаскивания записи откладывается до
  * отпускания (`drag-gate.ts`): иначе жест сорвался бы.
  */
-export function useSpaceView(db: Database, store: SpaceStore): SpaceView | null {
-  const [view, setView] = useState<SpaceView | null>(null);
+export function useSpaceView(
+  db: Database,
+  store: SpaceStore,
+  /** Уже прочитанный вид: с ним первая отрисовка обходится без заглушки. */
+  initialView: SpaceView | null = null,
+): SpaceView | null {
+  const [view, setView] = useState<SpaceView | null>(initialView);
 
   useEffect(() => {
     let active = true;

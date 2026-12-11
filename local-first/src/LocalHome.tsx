@@ -20,6 +20,7 @@ import {
   type SpaceStore,
 } from "@/data/store";
 import { useSpaces } from "@/data/use-spaces";
+import type { SpaceView } from "@/data/rules";
 import { useSpaceView } from "@/data/use-space-view";
 import { navigate, spaceIdFromPath, spacePath, usePathname } from "@/router";
 
@@ -184,7 +185,32 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
     [db, currentId],
   );
 
-  if (!spaces || !current || !store) return <ListsSkeleton />;
+  // Показанное пространство отстаёт от выбранного на время смены: старое
+  // содержимое плавно уходит, пока новое читается из базы, и заглушка
+  // загрузки не мелькает между ними.
+  const [shown, setShown] = useState<{ store: SpaceStore; view: SpaceView } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const hasShown = useRef(false);
+
+  useEffect(() => {
+    if (!store) return;
+    let active = true;
+    const delay = hasShown.current && !prefersReducedMotion() ? LEAVE_MS : 0;
+    if (hasShown.current) setLeaving(true);
+    void Promise.all([store.view(), wait(delay)]).then(([view]) => {
+      if (!active) return;
+      hasShown.current = true;
+      setShown({ store, view });
+      setLeaving(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [store]);
+
+  const shownSpace = spaces?.find((space) => space.id === shown?.store.space.id);
+  const switcherSpaceId = current?.id ?? shownSpace?.id;
+  if (!spaces || !shown || !switcherSpaceId) return <ListsSkeleton />;
   return (
     <>
       <div className="mb-5">
@@ -192,22 +218,42 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
           db={db}
           spacesStore={spacesStore}
           spaces={spaces}
-          currentSpaceId={current.id}
+          currentSpaceId={switcherSpaceId}
         />
       </div>
       {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
-          каждого пространства своё. Новое содержимое проявляется
-          (`content-enter`): без облака смена мгновенна и иначе выглядит
-          рывком. */}
-      <div key={current.id} className="content-enter">
-        <SpaceLists db={db} store={store} />
+          каждого пространства своё. Без облака смена мгновенна, поэтому она
+          оформлена переходом: старое уходит (`content-leave`), новое
+          проявляется (`content-enter`). */}
+      <div
+        key={shown.store.space.id}
+        data-testid="space-content"
+        className={leaving ? "content-leave" : "content-enter"}
+      >
+        <SpaceLists db={db} store={shown.store} initialView={shown.view} />
       </div>
     </>
   );
 }
 
-function SpaceLists({ db, store }: { db: Database; store: SpaceStore }) {
-  const view = useSpaceView(db, store);
+/** Длительность ухода старого содержимого; совпадает с `content-leave`. */
+const LEAVE_MS = 150;
+
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+const prefersReducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function SpaceLists({
+  db,
+  store,
+  initialView,
+}: {
+  db: Database;
+  store: SpaceStore;
+  initialView: SpaceView;
+}) {
+  const view = useSpaceView(db, store, initialView);
   const api = useMemo(() => createLocalListsApi(store), [store]);
   const data = useMemo(() => (view ? toListData(view) : null), [view]);
 

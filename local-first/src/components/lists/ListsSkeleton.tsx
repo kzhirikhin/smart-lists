@@ -1,6 +1,6 @@
 export default function ListsSkeleton() {
   return (
-    <div className="w-full animate-pulse">
+    <div data-testid="lists-skeleton" className="w-full animate-pulse">
       {/* Скелетон для ListsTopPanel */}
       <div className="flex items-center gap-4 mb-8 bg-gray-100 h-14 rounded-2xl w-full"></div>
 

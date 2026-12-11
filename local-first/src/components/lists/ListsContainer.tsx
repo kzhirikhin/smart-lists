@@ -74,6 +74,7 @@ import {
   endDrag,
 } from "@/lib/drag-gate";
 import { useAppearing } from "@/lib/appearing";
+import { useFlipPositions } from "@/lib/flip";
 import {
   parseCollapsedIds,
   pruneCollapsedIds,
@@ -177,12 +178,15 @@ const SortableListCard = forwardRef<HTMLDivElement, SortableListCardProps>(
           transition,
           zIndex: isDragging ? 30 : undefined,
         }}
-        initial={{ opacity: 0 }}
+        // Появление нового — CSS `card-enter` на обёртке, а карточка,
+        // перескочившая в соседнюю колонку, должна переехать, не мигнув.
+        initial={false}
         animate={{ opacity: isDragging ? (isCollapsed ? 0.18 : 0) : 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: isDragging && !isCollapsed ? 0 : 0.15 }}
         data-testid="list-sortable"
         data-list-id={list.id}
+        data-flip-id={list.id}
         data-drag-projection={
           isDragging ? (isCollapsed ? "visible" : "hidden") : "idle"
         }
@@ -285,6 +289,17 @@ export default function ListsContainer({
     type: "group" | "list";
     id: string;
   } | null>(null);
+
+  /**
+   * Короткое окно после отпускания карточки: порядок меняется уже без
+   * трансформов dnd-kit, и FLIP повёл бы карточку из прежнего места второй раз.
+   */
+  const [isDropSettling, setIsDropSettling] = useState(false);
+  useEffect(() => {
+    if (!isDropSettling) return;
+    const timer = setTimeout(() => setIsDropSettling(false), 500);
+    return () => clearTimeout(timer);
+  }, [isDropSettling]);
 
   /** Вкладка группы под карточкой во время переноса. */
   const [listDropTargetGroupId, setListDropTargetGroupId] = useState<
@@ -1053,6 +1068,7 @@ export default function ListsContainer({
   const finishDnd = useCallback(() => {
     endDrag();
     setActiveDrag(null);
+    setIsDropSettling(true);
     setListDropTargetGroupId(null);
   }, []);
 
@@ -1292,6 +1308,16 @@ export default function ListsContainer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleConfirmDeleteGroup, isDeletingGroup, groupToDelete]);
 
+  /** Контейнер карточек текущей группы — для плавного переезда (FLIP). */
+  const groupViewRef = useRef<HTMLDivElement>(null);
+  useFlipPositions(
+    groupViewRef,
+    filteredLists.map((list) => list.id).join("|"),
+    // Смена группы и поиск — другой набор карточек, а не переезд.
+    `${activeGroupId ?? ""}|${searchQuery}`,
+    activeDrag === null && !isReorderingList && !isDropSettling,
+  );
+
   const draggedList =
     activeDrag?.type === "list"
       ? uniqueLists.find((list) => list.id === activeDrag.id) ?? null
@@ -1384,6 +1410,7 @@ export default function ListsContainer({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeGroupId ?? "all"}
+          ref={groupViewRef}
           data-testid="lists-group-view"
           data-group-id={activeGroupId ?? "all"}
           initial={{ opacity: 0 }}
