@@ -462,6 +462,8 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
 
   const lastKey = (rows: readonly { position: string; id: string }[]) =>
     [...rows].sort(compareByOrder).at(-1)?.position ?? null;
+  const firstKey = (rows: readonly { position: string; id: string }[]) =>
+    [...rows].sort(compareByOrder).at(0)?.position ?? null;
 
   /** Ключ между соседями. Соседи обязаны быть среди переданных строк. */
   function keyBetweenNeighbours(
@@ -599,12 +601,14 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
           trashedAt: null,
         });
         if (group) {
+          // Новый список встаёт первым в группе — как в облачной версии и
+          // как его оптимистично показывает интерфейс.
           const members = rows.memberships.filter((m) => isAlive(m) && m.groupId === group.id);
           w.upsert("membership", {
             id: membershipId(group.id, id),
             groupId: group.id as GroupId,
             listId: id as ListId,
-            position: OrderKey.orThrow(keyBetween(lastKey(members), null)),
+            position: OrderKey.orThrow(keyBetween(null, firstKey(members))),
           });
         }
       });

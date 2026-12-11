@@ -2,7 +2,7 @@
 
 > Живой снимок устойчивых знаний о проекте. Перед работой сверяй его с кодом и обновляй после существенных изменений.
 
-**Последнее обновление:** 2026-12-10 (local-first: слой данных на Evolu в `local-first/src/data/`)
+**Последнее обновление:** 2026-12-11 (local-first: интерфейс списков поверх локального хранилища)
 
 FastAPI OpenTelemetry API 1.45.1 выложен signed source 5b6eb992 через exact
 promotion 43188890883. Serving — insights-api-00071-2kt, child 7faf8be3…9c581d7c,
@@ -238,6 +238,19 @@ AppOwner; содержимое пространства — у ShardOwner, вы�
 страницу `e2e.html`, которая собирается только `vite build --mode e2e`.
 Политика Trusted Types `default` (`src/trusted-types.ts`) пропускает только
 воркеры Evolu.
+
+Интерфейс (этап 3) — копии компонентов облачной версии в
+`local-first/src/components/` и `src/lib/` (алиас `@/` указывает на
+`local-first/src`): `next-intl` заменён на `use-intl`, `react-hot-toast` — на
+`src/lib/toast.ts`, без совместного доступа, вложений и AI; `ListsApi`
+реализует `src/data/lists-api.ts`, а свежие данные приносит `useSpaceView`
+(подписка на запросы Evolu, отложенная на время перетаскивания) — замена
+`router.refresh()` по Pusher. Дублирование с корневым `src/` временное: облачная
+часть удаляется на этапе 9. Под CSP нельзя ничего, что вставляет `<style>`
+(`popLayout`, goober) — см. `src/csp-guards.test.ts`. Тест
+`src/declared-imports.test.ts` требует, чтобы каждый импортируемый пакет был в
+`local-first/package.json`: иначе Node молча нашёл бы его в корневом
+`node_modules`. E2E интерфейса — `e2e/lists.e2e.ts`; перезагружают страницу только после `data-saving="false"` на `local-home` (счётчик незавершённых операций в `lists-api.ts`): интерфейс оптимистичен, и ранняя перезагрузка обрывает запись.
 
 ## Выпуск зависимостей (2026-11-11)
 

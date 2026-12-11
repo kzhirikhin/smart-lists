@@ -316,6 +316,7 @@
   },
   "LocalFirst": {
     "language": "Language",
-    "placeholder": "Your lists will appear here soon. They will be stored only on this device."
+    "deviceHint": "Lists are stored only on this device",
+    "storageError": "Couldn't open storage on this device. The browser may be in private mode or blocking site data."
   }
 }
