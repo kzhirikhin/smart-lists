@@ -1,4 +1,6 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { watchProblems } from "./helpers";
 
 /**
  * Оболочка нового приложения: четыре языка, обе темы и отсутствие нарушений
@@ -7,31 +9,6 @@ import { expect, test, type Page } from "@playwright/test";
 
 const LOCALES = ["ru", "vi", "en", "ja"] as const;
 const THEMES = ["light", "dark"] as const;
-
-type Problems = { csp: string[]; errors: string[] };
-
-/**
- * Собирает нарушения CSP и ошибки страницы. Слушатель ставится до загрузки
- * документа: нарушение во время разбора `<head>` иначе прошло бы незамеченным.
- */
-async function watchProblems(page: Page): Promise<Problems> {
-  const problems: Problems = { csp: [], errors: [] };
-  await page.exposeFunction("__reportCsp", (text: string) => {
-    problems.csp.push(text);
-  });
-  await page.addInitScript(() => {
-    document.addEventListener("securitypolicyviolation", (event) => {
-      const report = (window as unknown as { __reportCsp: (t: string) => void })
-        .__reportCsp;
-      report(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-  page.on("pageerror", (error) => problems.errors.push(error.message));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.errors.push(message.text());
-  });
-  return problems;
-}
 
 for (const locale of LOCALES) {
   for (const theme of THEMES) {
@@ -51,7 +28,7 @@ for (const locale of LOCALES) {
       await expect(page.getByTestId("app-title")).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
       await expect(page.getByTestId("locale-select")).toHaveValue(locale);
-      await expect(page.getByTestId("shell-placeholder")).not.toBeEmpty();
+      await expect(page.getByTestId("device-hint")).not.toBeEmpty();
       await expect(page.getByTestId("theme-toggle")).toHaveAttribute(
         "data-theme",
         theme,
@@ -75,11 +52,11 @@ test("выбор языка меняет текст и сохраняется п
   const problems = await watchProblems(page);
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  const english = await page.getByTestId("shell-placeholder").textContent();
+  const english = await page.getByTestId("device-hint").textContent();
 
   await page.getByTestId("locale-select").selectOption("ja");
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
-  await expect(page.getByTestId("shell-placeholder")).not.toHaveText(
+  await expect(page.getByTestId("device-hint")).not.toHaveText(
     english ?? "",
   );
 

@@ -316,6 +316,7 @@
   },
   "LocalFirst": {
     "language": "Ngôn ngữ",
-    "placeholder": "Danh sách của bạn sẽ sớm xuất hiện ở đây. Chúng sẽ chỉ được lưu trên thiết bị này."
+    "deviceHint": "Danh sách chỉ được lưu trên thiết bị này",
+    "storageError": "Không thể mở bộ nhớ trên thiết bị này. Trình duyệt có thể đang ở chế độ riêng tư hoặc chặn dữ liệu trang web."
   }
 }

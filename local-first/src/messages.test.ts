@@ -23,7 +23,8 @@ describe("словари", () => {
     const messages = await loadMessages(locale);
     const shell = messages.LocalFirst as Record<string, unknown> | undefined;
     expect(typeof shell?.language).toBe("string");
-    expect(typeof shell?.placeholder).toBe("string");
+    expect(typeof shell?.deviceHint).toBe("string");
+    expect(typeof shell?.storageError).toBe("string");
     const common = messages.Common as Record<string, unknown> | undefined;
     expect(typeof common?.themeDark).toBe("string");
     expect(typeof common?.themeLight).toBe("string");

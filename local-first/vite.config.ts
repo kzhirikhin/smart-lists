@@ -44,6 +44,11 @@ export function buildInputs(mode: string): Record<string, string> {
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    // Тот же алиас, что в старом приложении: перенесённые компоненты
+    // импортируются без правки путей.
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
   build: {
     rollupOptions: { input: buildInputs(mode) },
   },

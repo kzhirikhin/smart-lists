@@ -1,0 +1,100 @@
+/**
+ * Реализация `ListsApi` для перенесённых компонентов поверх хранилища
+ * пространства (`store.ts`) и перевод его вида в типы компонентов.
+ */
+
+import type { Item, ListData, ListGroup } from "@/components/lists/ListCard";
+import type { ListsApi } from "@/components/providers/ListsApiProvider";
+
+import type { SpaceView } from "./rules";
+import type { SpaceStore } from "./store";
+
+/** Вид пространства → данные, которые ожидают компоненты облачной версии. */
+export function toListData(view: SpaceView): { lists: ListData[]; groups: ListGroup[] } {
+  const groups = view.groups.map((group) => ({ id: group.id, name: group.name }));
+  const lists = view.lists.map((list) => ({
+    id: list.id,
+    title: list.title,
+    note: list.note,
+    noteVersion: list.noteRev,
+    items: list.items.map(
+      (item): Item => ({
+        id: item.id,
+        name: item.name,
+        statusText: item.statusText,
+        note: item.note,
+        noteVersion: item.noteRev,
+        isCompleted: item.status === "COMPLETED",
+        status: item.status,
+        parentId: item.parentId,
+        // Автор записи — понятие совместного доступа; на устройстве он один.
+        addedBy: null,
+      }),
+    ),
+    // Позиция в группе — порядковый номер: компоненты сортируют по числу,
+    // а настоящий порядок задают дробные ключи в базе.
+    groups: view.groups.flatMap((group) => {
+      const position = group.listIds.indexOf(list.id);
+      return position < 0 ? [] : [{ id: group.id, name: group.name, position }];
+    }),
+  }));
+  return { lists, groups };
+}
+
+export function createLocalListsApi(store: SpaceStore): ListsApi {
+  const reloadList = async (listId: string) =>
+    toListData(await store.view()).lists.find((list) => list.id === listId);
+
+  return {
+    async createList(input) {
+      const result = await store.createList(input);
+      if (!result.success || !result.id) return result;
+      return { success: true, list: await reloadList(result.id) };
+    },
+    renameList: (listId, title) => store.renameList(listId, title),
+    async updateListNote(listId, note, expectedVersion) {
+      const result = await store.updateListNote(listId, note, expectedVersion);
+      return {
+        ...result,
+        noteVersion: result.noteRev,
+        currentVersion: result.currentRev,
+      };
+    },
+    deleteList: (listId) => store.deleteList(listId),
+
+    addItem: (listId, itemName, parentItemId) => store.addItem(listId, itemName, parentItemId ?? null),
+    updateItemState: (itemId, statusText) => store.updateItemState(itemId, statusText),
+    renameItem: (itemId, itemName) => store.renameItem(itemId, itemName),
+    async updateItemNote(itemId, note, expectedVersion) {
+      const result = await store.updateItemNote(itemId, note, expectedVersion);
+      return {
+        ...result,
+        noteVersion: result.noteRev,
+        currentVersion: result.currentRev,
+      };
+    },
+    async deleteItem(itemId) {
+      await store.deleteItem(itemId);
+    },
+    setItemStatus: (itemId, status) => store.setItemStatus(itemId, status),
+    async toggleItem(itemId, isCompleted) {
+      await store.toggleItem(itemId, isCompleted);
+    },
+    moveItem: (itemId, previousItemId, nextItemId) => store.moveItem(itemId, previousItemId, nextItemId),
+    moveItemToList: (itemId, targetListId, mode) => store.moveItemToList(itemId, targetListId, mode),
+
+    async createGroup(name) {
+      const result = await store.createGroup(name);
+      if (!result.success || !result.id) return result;
+      const group = (await store.view()).groups.find((g) => g.id === result.id);
+      return { success: true, group: group ? { id: group.id, name: group.name } : undefined };
+    },
+    renameGroup: (groupId, name) => store.renameGroup(groupId, name),
+    moveGroup: (groupId, previousGroupId, nextGroupId) => store.moveGroup(groupId, previousGroupId, nextGroupId),
+    moveListInGroup: (groupId, listId, previousListId, nextListId) =>
+      store.moveListInGroup(groupId, listId, previousListId, nextListId),
+    deleteGroup: (groupId) => store.deleteGroup(groupId),
+    addListToGroup: (listId, groupId) => store.addListToGroup(listId, groupId),
+    removeListFromGroup: (listId, groupId) => store.removeListFromGroup(listId, groupId),
+  };
+}
