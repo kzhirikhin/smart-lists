@@ -152,3 +152,52 @@ test("при «уменьшить движение» карточки не пе�
   expect(await page.evaluate(() => (window as unknown as { __flip: string[] }).__flip)).toEqual([]);
   expectClean(problems);
 });
+
+test("при возврате в пространство вид не перестраивается после показа", async ({ page }) => {
+  const problems = await watchProblems(page);
+  await openApp(page);
+  await visible(page, "group-create-open").click();
+  await visible(page, "group-create-input").fill("Дом");
+  await visible(page, "group-create-submit").click();
+  await visible(page, "group-chip").click();
+  await expect(visible(page, "lists-group-view")).not.toHaveAttribute("data-group-id", "all");
+  // Создан при активной группе — значит, в ней.
+  const card = await createList(page, "Свёрнутый");
+  await card.getByTestId("list-collapse-toggle").click();
+  await expect(card).toHaveAttribute("data-collapsed", "true");
+  const homePath = new URL(page.url()).pathname;
+
+  await visible(page, "space-switcher-trigger").click();
+  await visible(page, "space-create-open").click();
+  await visible(page, "space-name-input").fill("Второе");
+  await visible(page, "space-name-save").click();
+  await expect(visible(page, "space-current-name")).toHaveText("Второе");
+  await expect(page.locator(".content-leave")).toHaveCount(0);
+
+  // Каждый кадр записываем группу и свёрнутость карточки. Настройки вида,
+  // восстановленные эффектом после показа, давали сначала кадры со всеми
+  // списками и раскрытой карточкой, а затем перестройку на глазах.
+  await page.evaluate(() => {
+    const frames: string[] = [];
+    (window as unknown as { __frames: string[] }).__frames = frames;
+    const tick = () => {
+      const view = document.querySelector('[data-testid="lists-group-view"]');
+      const card = document.querySelector('[data-testid="list-card"]');
+      if (card) {
+        frames.push(
+          `${view?.getAttribute("data-group-id")}|${card.getAttribute("data-collapsed")}`,
+        );
+      }
+      if (frames.length < 30) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(homePath);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __frames: string[] }).__frames.length))
+    .toBe(30);
+  const frames = await page.evaluate(() => (window as unknown as { __frames: string[] }).__frames);
+  expect(frames.filter((frame) => frame.startsWith("all|") || frame.endsWith("|false"))).toEqual([]);
+  expectClean(problems);
+});

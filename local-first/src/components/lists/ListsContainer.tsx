@@ -307,7 +307,12 @@ export default function ListsContainer({
   >(null);
 
   /** Активный фильтр группы. null = показывать все списки. Сохраняется в localStorage. */
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  // Сохранённые настройки вида читаются сразу, в первом рендере: серверной
+  // разметки нет, а восстановление эффектом после показа перестраивало
+  // карточки на глазах — при каждой смене пространства.
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(
+    () => localStorage.getItem(groupStorageKey),
+  );
 
   /**
    * ID свёрнутых карточек.
@@ -318,7 +323,7 @@ export default function ListsContainer({
    * порядком, что и активная группа, — одним ключом на пространство.
    */
   const [collapsedListIds, setCollapsedListIds] = useState<Set<string>>(
-    () => new Set(),
+    () => parseCollapsedIds(localStorage.getItem(collapsedStorageKey)),
   );
 
   /**
@@ -329,29 +334,31 @@ export default function ListsContainer({
    * отдельный `SmartList` видит только свой список.
    */
   const [collapsedItemIds, setCollapsedItemIds] = useState<Set<string>>(
-    () => new Set(),
+    () => parseCollapsedIds(localStorage.getItem(collapsedItemsStorageKey)),
   );
 
   // isSearchOpen: управляет видимостью поля поиска. Сохраняется в localStorage.
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(
+    () => localStorage.getItem(tabStorageKey) === "search",
+  );
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   /**
    * Свёрнута ли верхняя панель создания и поиска.
    *
-   * По умолчанию раскрыта, поэтому серверная разметка совпадает с первым
-   * клиентским рендером: сохранённое значение приезжает эффектом после
-   * гидрации, как активная вкладка и набор свёрнутых карточек.
+   * По умолчанию раскрыта; сохранённое значение читается в первом рендере,
+   * как активная вкладка, группа и набор свёрнутых карточек.
    */
-  const [isPanelCollapsed, setIsPanelCollapsed] = useState(false);
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(
+    () => localStorage.getItem(panelStorageKey) === "collapsed",
+  );
 
   /**
    * Разрешена ли анимация сворачивания панели.
    *
-   * Сохранённое значение приезжает эффектом после гидрации: сервер отрисовал
-   * панель раскрытой, и её закрытие на загрузке — восстановление, а не действие
-   * пользователя. Анимировать там нечего: 180 мс схлопывания в самом верху
-   * страницы сдвигают всё под ней и читаются как сбой. Флаг включает первое же
+   * Сохранённое значение — восстановление, а не действие пользователя.
+   * Анимировать там нечего: 180 мс схлопывания в самом верху страницы
+   * сдвигают всё под ней и читаются как сбой. Флаг включает первое же
    * переключение руками.
    */
   const [isPanelAnimated, setIsPanelAnimated] = useState(false);
@@ -378,16 +385,6 @@ export default function ListsContainer({
     }, 350);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  // Читаем сохранённые значения из localStorage только после гидрации,
-  // чтобы не было расхождения между серверным и клиентским HTML.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsSearchOpen(localStorage.getItem(tabStorageKey) === "search");
-    setIsPanelCollapsed(localStorage.getItem(panelStorageKey) === "collapsed");
-    const savedGroupId = localStorage.getItem(groupStorageKey);
-    if (savedGroupId) setActiveGroupId(savedGroupId);
-  }, [tabStorageKey, panelStorageKey, groupStorageKey]);
 
   /** Сворачивает или разворачивает верхнюю панель, запоминая выбор. */
   const handleTogglePanel = useCallback(() => {
