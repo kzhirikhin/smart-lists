@@ -9,6 +9,7 @@ import {
   openApp,
   openItemMenu,
   reloadSaved,
+  spaceShown,
   visible,
   watchProblems,
 } from "./helpers";
@@ -28,7 +29,9 @@ async function createSpace(page: Page, name: string): Promise<string> {
   await visible(page, "space-name-input").fill(name);
   await visible(page, "space-name-save").click();
   await expect(visible(page, "space-current-name")).toHaveText(name);
-  return currentSpaceId(page);
+  const id = currentSpaceId(page);
+  await spaceShown(page, id);
+  return id;
 }
 
 function currentSpaceId(page: Page): string {
@@ -74,11 +77,13 @@ test("списки живут в своём пространстве, кнопк
 
   await page.goBack();
   await expect(page).toHaveURL(`/s/${defaultId}`);
+  await spaceShown(page, defaultId);
   await expect(listCard(page, "Дома")).toHaveCount(1);
   await expect(listCard(page, "Отчёт")).toHaveCount(0);
 
   await page.goForward();
   await expect(page).toHaveURL(`/s/${workId}`);
+  await spaceShown(page, workId);
   await expect(listCard(page, "Отчёт")).toHaveCount(1);
   await expect(listCard(page, "Дома")).toHaveCount(0);
 

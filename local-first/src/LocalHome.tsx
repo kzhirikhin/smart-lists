@@ -228,7 +228,11 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
       <div
         key={shown.store.space.id}
         data-testid="space-content"
+        data-space-id={shown.store.space.id}
         className={leaving ? "content-leave" : "content-enter"}
+        // Уходящее содержимое — прежнего пространства: ввод туда попал бы
+        // не в то пространство, которое уже выбрано в переключателе.
+        inert={leaving}
       >
         <SpaceLists db={db} store={shown.store} initialView={shown.view} />
       </div>

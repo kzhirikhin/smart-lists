@@ -44,6 +44,16 @@ export function visible(scope: Page | Locator, testId: string): Locator {
   return scope.locator(`[data-testid="${testId}"]:visible`);
 }
 
+/**
+ * Ждёт, когда на экране останется только содержимое пространства `id`:
+ * при смене прежнее ещё ~0,15 с уходит, и ввод в это время ему не адресован.
+ */
+export async function spaceShown(page: Page, id: string): Promise<void> {
+  await expect(page.getByTestId("space-content")).toHaveCount(1);
+  await expect(page.getByTestId("space-content")).toHaveAttribute("data-space-id", id);
+  await expect(page.locator(".content-leave")).toHaveCount(0);
+}
+
 /** Карточка списка по названию. */
 export function listCard(page: Page, title: string): Locator {
   return visible(page, "list-card").filter({
