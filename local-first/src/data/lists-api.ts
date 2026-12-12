@@ -105,6 +105,18 @@ function createUntrackedApi(store: SpaceStore): ListsApi {
     },
     deleteList: (listId) => store.deleteList(listId),
 
+    async noteHistory(kind, id) {
+      return (await store.noteHistory(kind, id)).flatMap((entry) =>
+        entry.rev === null
+          ? []
+          : [{ rev: entry.rev, at: entry.at, note: entry.note, current: entry.current, lostInConflict: entry.lostInConflict }],
+      );
+    },
+    async restoreNoteVersion(kind, id, rev, expectedVersion) {
+      const result = await store.restoreNoteVersion(kind, id, rev, expectedVersion);
+      return { ...result, noteVersion: result.noteRev, currentVersion: result.currentRev };
+    },
+
     addItem: (listId, itemName, parentItemId) => store.addItem(listId, itemName, parentItemId ?? null),
     updateItemState: (itemId, statusText) => store.updateItemState(itemId, statusText),
     renameItem: (itemId, itemName) => store.renameItem(itemId, itemName),

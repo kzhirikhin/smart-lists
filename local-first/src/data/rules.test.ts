@@ -7,6 +7,7 @@ import {
   isTrashExpired,
   markNoteHistory,
   normalizeNote,
+  planDeleteForever,
   planPurge,
   type ItemRow,
   type ListRow,
@@ -178,6 +179,63 @@ describe("planPurge", () => {
     expect(isTrashExpired(DAYS_AGO(30), NOW)).toBe(true);
     expect(isTrashExpired(new Date(NOW.getTime() - 30 * 86_400_000 + 1).toISOString(), NOW)).toBe(false);
     expect(isTrashExpired(null, NOW)).toBe(false);
+  });
+});
+
+describe("planDeleteForever", () => {
+  const space = rows({
+    lists: [list("T", { trashedAt: DAYS_AGO(1) }), list("L"), list("T2", { trashedAt: DAYS_AGO(2) })],
+    items: [
+      item("ti", "T", "a0"),
+      item("p", "L", "a0", { trashedAt: DAYS_AGO(1) }),
+      item("c", "L", "a0", { parentId: "p" }),
+      item("live", "L", "a1"),
+      item("t2i", "T2", "a0"),
+    ],
+    groups: [
+      { id: "G", name: "G", position: "a0", trashedAt: DAYS_AGO(1) },
+      { id: "H", name: "H", position: "a1", trashedAt: null },
+    ],
+    memberships: [
+      { id: "mT", groupId: "H", listId: "T", position: "a0" },
+      { id: "mG", groupId: "G", listId: "L", position: "a0" },
+    ],
+  });
+
+  it("список уходит с записями и членствами, остальная корзина остаётся", () => {
+    expect(planDeleteForever(space, "list", "T")).toEqual({
+      lists: ["T"],
+      items: ["ti"],
+      groups: [],
+      memberships: ["mT"],
+    });
+  });
+
+  it("пункт уходит с подпунктами", () => {
+    expect(planDeleteForever(space, "item", "p")).toEqual({
+      lists: [],
+      items: ["p", "c"],
+      groups: [],
+      memberships: [],
+    });
+  });
+
+  it("группа уходит со своими членствами, списки остаются", () => {
+    expect(planDeleteForever(space, "group", "G")).toEqual({
+      lists: [],
+      items: [],
+      groups: ["G"],
+      memberships: ["mG"],
+    });
+  });
+
+  it("живое и спрятанное внутри удалённого так не удаляется", () => {
+    const empty = { lists: [], items: [], groups: [], memberships: [] };
+    expect(planDeleteForever(space, "list", "L")).toEqual(empty);
+    expect(planDeleteForever(space, "item", "live")).toEqual(empty);
+    // Запись удалённого списка вернётся вместе с ним — отдельно её нет.
+    expect(planDeleteForever(space, "item", "ti")).toEqual(empty);
+    expect(planDeleteForever(space, "group", "H")).toEqual(empty);
   });
 });
 

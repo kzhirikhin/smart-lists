@@ -28,9 +28,14 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { useTranslations } from "use-intl";
+import { useFormatter, useTranslations } from "use-intl";
 import toast from "@/lib/toast";
-import { useListsApi, type NoteActionResult, type NoteVersion } from "@/components/providers/ListsApiProvider";
+import {
+  useListsApi,
+  type NoteActionResult,
+  type NoteHistoryItem,
+  type NoteVersion,
+} from "@/components/providers/ListsApiProvider";
 import Highlight from "@/components/ui/Highlight";
 import ConfirmModal from "@/components/ui/ConfirmModal";
 import Tooltip from "@/components/ui/Tooltip";
@@ -92,6 +97,8 @@ type NotePanelProps = {
   onClose: () => void;
   compact?: boolean;
   searchQuery?: string;
+  /** Чья это заметка — для истории версий. Без него истории нет. */
+  historyOf?: { kind: "list" | "item"; id: string };
 };
 
 type DeleteNoteModalProps = {
@@ -634,11 +641,30 @@ function ExpandRow({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** Действия режима чтения. Набор одинаков во встроенной панели и в диалоге. */
-function NoteReadActions({ onClose, onEdit }: { onClose: () => void; onEdit: () => void }) {
+function NoteReadActions({
+  onClose,
+  onEdit,
+  onHistory,
+}: {
+  onClose: () => void;
+  onEdit: () => void;
+  onHistory?: () => void;
+}) {
   const t = useTranslations("Notes");
+  const historyT = useTranslations("LocalFirst.noteHistory");
 
   return (
     <div className="flex justify-end gap-2">
+      {onHistory && (
+        <button
+          type="button"
+          data-testid="note-history-open"
+          onClick={onHistory}
+          className={`mr-auto ${SECONDARY_BUTTON_CLASS}`}
+        >
+          {historyT("open")}
+        </button>
+      )}
       <button
         type="button"
         data-testid="note-close"
@@ -689,10 +715,12 @@ export function NotePanel({
   onClose,
   compact = false,
   searchQuery = "",
+  historyOf,
 }: NotePanelProps) {
   const t = useTranslations("Notes");
   const [isEditing, setIsEditing] = useState(!note);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [displayed, setDisplayed] = useState({ note, version });
 
   // Обновляем режим чтения и базовую версию редактора при внешнем изменении заметки.
@@ -772,7 +800,11 @@ export function NotePanel({
             </div>
 
             {/* Удаление заметки живёт в меню действий списка или записи. */}
-            <NoteReadActions onClose={onClose} onEdit={() => setIsEditing(true)} />
+            <NoteReadActions
+              onClose={onClose}
+              onEdit={() => setIsEditing(true)}
+              onHistory={historyOf ? () => setIsHistoryOpen(true) : undefined}
+            />
           </div>
         )}
 
@@ -791,13 +823,151 @@ export function NotePanel({
                 <NoteReadActions
                   onClose={() => setIsExpanded(false)}
                   onEdit={() => setIsEditing(true)}
+                  onHistory={historyOf ? () => setIsHistoryOpen(true) : undefined}
                 />
               </div>
             </>
           )}
         </NoteModal>
       )}
+
+      {isHistoryOpen && historyOf && (
+        <NoteHistoryDialog
+          title={title}
+          historyOf={historyOf}
+          version={displayed.version}
+          onClose={() => setIsHistoryOpen(false)}
+          onRestored={(restoredNote, restoredVersion) => {
+            setIsHistoryOpen(false);
+            setDisplayed({ note: restoredNote, version: restoredVersion });
+            if (restoredNote) return;
+            // Вернули версию, где заметку удалили: показывать больше нечего.
+            setIsExpanded(false);
+            onClose();
+          }}
+        />
+      )}
     </>
+  );
+}
+
+/**
+ * История заметки: прежние версии и правки с других устройств, проигравшие
+ * конфликт. Любую можно вернуть — новой правкой поверх текущей, поэтому
+ * возврат тоже остаётся в истории и его можно отменить так же.
+ */
+function NoteHistoryDialog({
+  title,
+  historyOf,
+  version,
+  onClose,
+  onRestored,
+}: {
+  title: string;
+  historyOf: { kind: "list" | "item"; id: string };
+  version: NoteVersion;
+  onClose: () => void;
+  onRestored: (note: string | null, version: NoteVersion) => void;
+}) {
+  const t = useTranslations("LocalFirst.noteHistory");
+  const format = useFormatter();
+  const api = useListsApi();
+  const [entries, setEntries] = useState<NoteHistoryItem[] | null>(null);
+  const [restoringRev, setRestoringRev] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void api.noteHistory(historyOf.kind, historyOf.id).then(
+      (loaded) => {
+        if (active) setEntries(loaded);
+      },
+      () => {
+        if (active) setEntries([]);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [api, historyOf.kind, historyOf.id]);
+
+  const restore = async (rev: string) => {
+    if (restoringRev) return;
+    setRestoringRev(rev);
+    try {
+      const result = await api.restoreNoteVersion(historyOf.kind, historyOf.id, rev, version);
+      if (!result.success) {
+        toast.error(t("failed"));
+        return;
+      }
+      toast.success(t("restored"));
+      onRestored(result.note ?? null, result.noteVersion ?? null);
+    } finally {
+      setRestoringRev(null);
+    }
+  };
+
+  const others = entries?.filter((entry) => !entry.current) ?? [];
+
+  return (
+    <NoteModal title={`${t("title")}: ${title}`} onClose={onClose}>
+      <div data-testid="note-history" className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        {entries === null && (
+          <p className="text-sm text-gray-500 dark:text-zinc-400">{t("loading")}</p>
+        )}
+        {entries !== null && others.length === 0 && (
+          <p data-testid="note-history-empty" className="text-sm text-gray-500 dark:text-zinc-400">
+            {t("empty")}
+          </p>
+        )}
+        {entries?.map((entry) => (
+          <div
+            key={entry.rev}
+            data-testid="note-history-entry"
+            data-current={entry.current}
+            data-lost={entry.lostInConflict}
+            className={`rounded-lg border px-3 py-2 ${
+              entry.lostInConflict
+                ? "border-amber-300 bg-amber-50/60 dark:border-amber-700/60 dark:bg-amber-950/20"
+                : "border-gray-200 dark:border-zinc-700"
+            }`}
+          >
+            <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-zinc-400">
+              <span>{format.dateTime(new Date(entry.at), { dateStyle: "medium", timeStyle: "short" })}</span>
+              {entry.current && (
+                <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">
+                  {t("current")}
+                </span>
+              )}
+              {entry.lostInConflict && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                  {t("lostInConflict")}
+                </span>
+              )}
+            </div>
+            {entry.note === null ? (
+              <p className="text-sm italic text-gray-500 dark:text-zinc-400">{t("emptyNote")}</p>
+            ) : (
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700 dark:text-zinc-200">
+                {entry.note}
+              </p>
+            )}
+            {!entry.current && (
+              <div className="mt-2 flex justify-end">
+                <button
+                  type="button"
+                  data-testid="note-history-restore"
+                  disabled={restoringRev !== null}
+                  onClick={() => void restore(entry.rev)}
+                  className={`disabled:cursor-not-allowed disabled:opacity-50 ${SECONDARY_BUTTON_CLASS}`}
+                >
+                  {t("restore")}
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </NoteModal>
   );
 }
 
@@ -979,6 +1149,7 @@ export function ListNote({
           onSave={(draft, expectedVersion) => api.updateListNote(listId, draft, expectedVersion)}
           onClose={onClose}
           searchQuery={query}
+          historyOf={{ kind: "list", id: listId }}
         />
       )}
     </div>

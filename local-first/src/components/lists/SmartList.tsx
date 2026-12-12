@@ -2097,6 +2097,7 @@ export default function SmartList({
                   api.updateItemNote(item.id, draft, expectedVersion)
                 }
                 onClose={() => setOpenNoteItemId(null)}
+                historyOf={{ kind: "item", id: item.id }}
               />
             </div>
           )}

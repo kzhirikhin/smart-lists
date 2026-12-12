@@ -22,7 +22,8 @@ import {
 import { useSpaces } from "@/data/use-spaces";
 import type { SpaceView } from "@/data/rules";
 import { useSpaceView } from "@/data/use-space-view";
-import { navigate, spaceIdFromPath, spacePath, usePathname } from "@/router";
+import TrashScreen from "@/components/trash/TrashScreen";
+import { isTrashPath, navigate, spaceIdFromPath, spacePath, trashPath, usePathname } from "@/router";
 
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from "./locale";
 import { readSetting, writeSetting } from "./storage";
@@ -153,7 +154,9 @@ export function LocalHome({
  */
 function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore }) {
   const { spaces, refresh } = useSpaces(db, spacesStore);
-  const requestedId = spaceIdFromPath(usePathname());
+  const pathname = usePathname();
+  const requestedId = spaceIdFromPath(pathname);
+  const inTrash = isTrashPath(pathname);
   const current = spaces?.find((space) => space.id === requestedId) ?? null;
   const currentId = current?.id ?? null;
   const verifiedId = useRef<string | null>(null);
@@ -213,20 +216,21 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
   if (!spaces || !shown || !switcherSpaceId) return <ListsSkeleton />;
   return (
     <>
-      <div className="mb-5">
+      <div className="mb-5 flex items-center justify-between gap-3">
         <SpaceSwitcher
           db={db}
           spacesStore={spacesStore}
           spaces={spaces}
           currentSpaceId={switcherSpaceId}
         />
+        <TrashLink spaceId={switcherSpaceId} inTrash={inTrash} />
       </div>
       {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
           каждого пространства своё. Без облака смена мгновенна, поэтому она
           оформлена переходом: старое уходит (`content-leave`), новое
           проявляется (`content-enter`). */}
       <div
-        key={shown.store.space.id}
+        key={`${shown.store.space.id}:${inTrash ? "trash" : "lists"}`}
         data-testid="space-content"
         data-space-id={shown.store.space.id}
         className={leaving ? "content-leave" : "content-enter"}
@@ -234,9 +238,60 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
         // не в то пространство, которое уже выбрано в переключателе.
         inert={leaving}
       >
-        <SpaceLists db={db} store={shown.store} initialView={shown.view} />
+        {inTrash ? (
+          <TrashScreen db={db} store={shown.store} spacesStore={spacesStore} />
+        ) : (
+          <SpaceLists db={db} store={shown.store} initialView={shown.view} />
+        )}
       </div>
     </>
+  );
+}
+
+/**
+ * Переход между списками пространства и его корзиной. Ссылка, а не кнопка:
+ * у корзины свой адрес, и его можно открыть в новой вкладке.
+ */
+function TrashLink({ spaceId, inTrash }: { spaceId: string; inTrash: boolean }) {
+  const t = useTranslations("LocalFirst.trash");
+  const href = inTrash ? spacePath(spaceId) : trashPath(spaceId);
+  return (
+    <a
+      href={href}
+      data-testid={inTrash ? "trash-close" : "trash-open"}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        navigate(href);
+      }}
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+    >
+      {inTrash ? (
+        <>
+          <span aria-hidden>←</span>
+          {t("back")}
+        </>
+      ) : (
+        <>
+          <svg
+            viewBox="0 0 24 24"
+            width="15"
+            height="15"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+          >
+            <path d="M3 6h18" />
+            <path d="M8 6V4h8v2" />
+            <path d="M19 6l-1 14H6L5 6" />
+          </svg>
+          {t("open")}
+        </>
+      )}
+    </a>
   );
 }
 

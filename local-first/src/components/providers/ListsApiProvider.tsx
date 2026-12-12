@@ -35,6 +35,18 @@ export type NoteActionResult = ActionResult & {
   currentVersion?: NoteVersion;
 };
 
+/** Версия заметки в истории: текущая, прежняя или проигравшая конфликт. */
+export type NoteHistoryItem = {
+  /** Ревизия — по ней версия возвращается. */
+  rev: string;
+  /** Время правки (ISO). */
+  at: string;
+  /** null — в этой версии заметку удалили. */
+  note: string | null;
+  current: boolean;
+  lostInConflict: boolean;
+};
+
 /** Результат создания списка: при успехе содержит созданный список. */
 export type CreateListResult = ActionResult & { list?: ListData };
 
@@ -52,6 +64,16 @@ export type ListsApi = {
   renameList: (listId: string, title: string) => Promise<ActionResult>;
   updateListNote: (listId: string, note: string, expectedVersion: NoteVersion) => Promise<NoteActionResult>;
   deleteList: (listId: string) => Promise<ActionResult>;
+
+  // ---- История заметок ----
+  noteHistory: (kind: "list" | "item", id: string) => Promise<NoteHistoryItem[]>;
+  /** Возвращает версию новой правкой поверх `expectedVersion`. */
+  restoreNoteVersion: (
+    kind: "list" | "item",
+    id: string,
+    rev: string,
+    expectedVersion: NoteVersion,
+  ) => Promise<NoteActionResult>;
 
   // ---- Записи ----
   /**

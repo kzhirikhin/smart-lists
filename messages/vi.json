@@ -321,6 +321,44 @@
     "spaces": {
       "create": "Tạo không gian",
       "deleteImpact": "Không gian sẽ được chuyển vào thùng rác cùng các danh sách ({lists}) và nhóm ({groups}). Bạn có thể khôi phục trong vòng 30 ngày."
-    }
+    },
+    "trash": {
+      "open": "Thùng rác",
+      "back": "Về danh sách",
+      "title": "Thùng rác",
+      "hint": "Mục đã xóa được giữ ở đây 30 ngày, sau đó tự động bị xóa.",
+      "empty": "Thùng rác trống",
+      "spacesTitle": "Không gian",
+      "kindList": "Danh sách",
+      "kindItem": "Mục",
+      "kindGroup": "Nhóm",
+      "inList": "trong “{title}”",
+      "contains": "{count, plural, other {và thêm # mục}}",
+      "containsLists": "danh sách: {lists}",
+      "expiresIn": "{days, plural, =0 {sẽ bị xóa hôm nay} other {sẽ bị xóa sau # ngày}}",
+      "restore": "Khôi phục",
+      "deleteForever": "Xóa vĩnh viễn",
+      "confirmTitle": "Xóa vĩnh viễn?",
+      "confirmBody": "Không thể khôi phục “{title}” nữa.",
+      "confirmSpaceBody": "Không gian “{title}” cùng mọi danh sách sẽ bị xóa khỏi thiết bị này. Không thể khôi phục.",
+      "cancel": "Hủy",
+      "restored": "Đã khôi phục",
+      "deleted": "Đã xóa vĩnh viễn",
+      "failed": "Không thể thực hiện thao tác",
+      "limitReached": "Hết chỗ: hãy giải phóng chỗ trong không gian hoặc danh sách trước"
+    },
+    "noteHistory": {
+      "open": "Lịch sử",
+      "title": "Lịch sử ghi chú",
+      "current": "Hiện tại",
+      "lostInConflict": "Chỉnh sửa từ thiết bị khác không được giữ lại trong kết quả",
+      "emptyNote": "Ghi chú đã bị xóa",
+      "restore": "Khôi phục phiên bản này",
+      "restored": "Đã khôi phục phiên bản",
+      "empty": "Không có phiên bản khác",
+      "loading": "Đang tải…",
+      "failed": "Không thể khôi phục phiên bản"
+    },
+    "deleteListBody": "Bạn có chắc muốn xóa danh sách «{title}»?"
   }
 }
