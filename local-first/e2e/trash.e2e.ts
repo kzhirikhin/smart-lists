@@ -58,7 +58,8 @@ test("список из корзины возвращается вместе с 
   await expect(visible(page, "trash-empty")).toBeVisible();
 
   await closeTrash(page);
-  await expect(await itemNames(listCard(page, "Покупки"))).toEqual(["Хлеб", "Молоко"]);
+  // Карточка появляется анимацией: состав проверяем, когда она отрисована.
+  await expect.poll(() => itemNames(listCard(page, "Покупки"))).toEqual(["Хлеб", "Молоко"]);
   expectClean(problems);
 });
 
