@@ -358,6 +358,7 @@
       "empty": "No other versions",
       "loading": "Loading…",
       "failed": "Could not restore the version"
-    }
+    },
+    "deleteListBody": "Are you sure you want to delete the list \"{title}\"?"
   }
 }

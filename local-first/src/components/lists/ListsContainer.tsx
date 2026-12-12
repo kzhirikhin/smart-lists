@@ -237,6 +237,7 @@ export default function ListsContainer({
   spaceId = "default",
 }: ListsContainerProps) {
   const t = useTranslations("ListsContainer");
+  const localT = useTranslations("LocalFirst");
   const { showAuthors, showItemNumbers, showItemsCounter } = useSettings();
 
   // Адаптер операций: Server Actions (авторизованный) или localStorage (гость)
@@ -1555,7 +1556,9 @@ export default function ListsContainer({
       {listToDelete && (
         <ConfirmModal
           title={t("deleteModal.title")}
-          body={t("deleteModal.body", { title: listToDelete.title })}
+          // Свой текст: облачный обещает безвозвратную потерю, а здесь
+          // список уходит в корзину.
+          body={localT("deleteListBody", { title: listToDelete.title })}
           confirmLabel={t("deleteModal.confirm")}
           cancelLabel={t("deleteModal.cancel")}
           isConfirming={isDeleting}

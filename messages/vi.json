@@ -358,6 +358,7 @@
       "empty": "Không có phiên bản khác",
       "loading": "Đang tải…",
       "failed": "Không thể khôi phục phiên bản"
-    }
+    },
+    "deleteListBody": "Bạn có chắc muốn xóa danh sách «{title}»?"
   }
 }
