@@ -321,6 +321,43 @@
     "spaces": {
       "create": "Create space",
       "deleteImpact": "The space moves to the trash together with its lists ({lists}) and groups ({groups}). You can restore it within 30 days."
+    },
+    "trash": {
+      "open": "Trash",
+      "back": "Back to lists",
+      "title": "Trash",
+      "hint": "Deleted things stay here for 30 days and are then removed automatically.",
+      "empty": "Trash is empty",
+      "spacesTitle": "Spaces",
+      "kindList": "List",
+      "kindItem": "Item",
+      "kindGroup": "Group",
+      "inList": "in “{title}”",
+      "contains": "{count, plural, one {and # more item} other {and # more items}}",
+      "containsLists": "lists: {lists}",
+      "expiresIn": "{days, plural, =0 {removed today} one {removed in # day} other {removed in # days}}",
+      "restore": "Restore",
+      "deleteForever": "Delete forever",
+      "confirmTitle": "Delete forever?",
+      "confirmBody": "“{title}” can no longer be restored.",
+      "confirmSpaceBody": "The space “{title}” and all its lists will be erased from this device. It cannot be restored.",
+      "cancel": "Cancel",
+      "restored": "Restored",
+      "deleted": "Deleted forever",
+      "failed": "Could not complete the action",
+      "limitReached": "No room: free up space in the space or list first"
+    },
+    "noteHistory": {
+      "open": "History",
+      "title": "Note history",
+      "current": "Current",
+      "lostInConflict": "Edit from another device that did not make it into the result",
+      "emptyNote": "Note deleted",
+      "restore": "Restore this version",
+      "restored": "Version restored",
+      "empty": "No other versions",
+      "loading": "Loading…",
+      "failed": "Could not restore the version"
     }
   }
 }

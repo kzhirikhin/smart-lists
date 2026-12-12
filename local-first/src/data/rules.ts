@@ -280,15 +280,42 @@ export type PurgePlan = {
  * раньше своего списка. Удалить его тогда значило бы потерять данные.
  */
 export function planPurge(rows: SpaceRows, now: Date): PurgePlan {
-  const deadLists = new Set(
-    rows.lists.filter((l) => !alive(l) || isTrashExpired(l.trashedAt, now)).map((l) => l.id),
-  );
-  const deadGroups = new Set(
-    rows.groups.filter((g) => !alive(g) || isTrashExpired(g.trashedAt, now)).map((g) => g.id),
-  );
+  return planRemoval(rows, (row) => isTrashExpired(row.trashedAt, now));
+}
+
+/**
+ * Окончательное удаление одного объекта из корзины — вместе с тем, что
+ * вернулось бы с ним: записями списка, подпунктами пункта, членствами.
+ * Пусто, если объекта нет в корзине: живое так не удаляется.
+ */
+export function planDeleteForever(
+  rows: SpaceRows,
+  kind: TrashEntry["kind"],
+  id: string,
+): PurgePlan {
+  if (!buildTrash(rows).some((entry) => entry.kind === kind && entry.id === id)) {
+    return { lists: [], groups: [], items: [], memberships: [] };
+  }
+  const source: readonly Trashable[] =
+    kind === "list" ? rows.lists : kind === "group" ? rows.groups : rows.items;
+  const target = source.find((row) => row.id === id);
+  return planRemoval(rows, (row) => row === target);
+}
+
+/**
+ * Что удалить, если «умирают» строки, отмеченные `dies`, и всё, что от них
+ * зависит. Уже удалённые строки тоже тянут за собой зависимые: так
+ * подчищается то, что пришло удалённым с другого устройства.
+ */
+function planRemoval(
+  rows: SpaceRows,
+  dies: (row: Trashable) => boolean,
+): PurgePlan {
+  const deadLists = new Set(rows.lists.filter((l) => !alive(l) || dies(l)).map((l) => l.id));
+  const deadGroups = new Set(rows.groups.filter((g) => !alive(g) || dies(g)).map((g) => g.id));
   const deadItems = new Set<string>();
   for (const item of rows.items) {
-    if (!alive(item) || isTrashExpired(item.trashedAt, now) || deadLists.has(item.listId)) {
+    if (!alive(item) || dies(item) || deadLists.has(item.listId)) {
       deadItems.add(item.id);
     }
   }

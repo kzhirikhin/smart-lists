@@ -50,6 +50,7 @@ import {
   isTrashExpired,
   markNoteHistory,
   normalizeNote,
+  planDeleteForever,
   planPurge,
   type GroupRow,
   type ItemRow,
@@ -286,6 +287,28 @@ export function createSpacesStore(db: Database) {
       const space = await findCustom(spaceId);
       if (!space || space.trashedAt === null) return fail("notFound");
       return commit(db, null, (w) => w.update("space", { id: space.id, trashedAt: null }));
+    },
+
+    /** Пространства в корзине — для экрана корзины. */
+    async trashed(): Promise<SpaceInfo[]> {
+      return (await loadAll()).filter((space) => space.trashedAt !== null);
+    },
+
+    /**
+     * Окончательно удаляет пространство из корзины: строку реестра помечает
+     * удалённой и стирает данные владельца с устройства вместе с историей.
+     */
+    async deleteForever(spaceId: string): Promise<ActionResult> {
+      const space = await findCustom(spaceId);
+      if (!space || space.trashedAt === null) return fail("notFound");
+      const marked = await commit(db, null, (w) =>
+        w.update("space", { id: space.id, isDeleted: sqliteTrue }),
+      );
+      if (!marked.success) return marked;
+      // Ошибку стирания повторит очистка при следующем запуске: строка уже
+      // помечена удалённой, а `purgeExpired` дочищает такие.
+      await evolu.deleteOwner(space.owner);
+      return { success: true };
     },
 
     /**
@@ -937,6 +960,23 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
         for (const id of plan.memberships) w.update("membership", { id: id as MembershipId, isDeleted: sqliteTrue });
       });
       return result.success ? total : 0;
+    },
+
+    /**
+     * Окончательно удаляет объект из корзины, не дожидаясь 30 дней. Строки
+     * помечаются удалёнными, как при автоочистке; полностью данные стираются
+     * только вместе с пространством.
+     */
+    async deleteForever(kind: TrashEntry["kind"], id: string): Promise<ActionResult> {
+      const plan = planDeleteForever(await loadRows(), kind, id);
+      const total = plan.lists.length + plan.items.length + plan.groups.length;
+      if (total === 0) return fail("notFound");
+      return write((w) => {
+        for (const id of plan.lists) w.update("list", { id: id as ListId, isDeleted: sqliteTrue });
+        for (const id of plan.items) w.update("item", { id: id as ItemId, isDeleted: sqliteTrue });
+        for (const id of plan.groups) w.update("listGroup", { id: id as GroupId, isDeleted: sqliteTrue });
+        for (const id of plan.memberships) w.update("membership", { id: id as MembershipId, isDeleted: sqliteTrue });
+      });
     },
 
     // ---- История заметок ----
