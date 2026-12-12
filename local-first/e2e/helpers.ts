@@ -44,6 +44,16 @@ export function visible(scope: Page | Locator, testId: string): Locator {
   return scope.locator(`[data-testid="${testId}"]:visible`);
 }
 
+/**
+ * Ждёт, когда на экране останется только содержимое пространства `id`:
+ * при смене прежнее ещё ~0,15 с уходит, и ввод в это время ему не адресован.
+ */
+export async function spaceShown(page: Page, id: string): Promise<void> {
+  await expect(page.getByTestId("space-content")).toHaveCount(1);
+  await expect(page.getByTestId("space-content")).toHaveAttribute("data-space-id", id);
+  await expect(page.locator(".content-leave")).toHaveCount(0);
+}
+
 /** Карточка списка по названию. */
 export function listCard(page: Page, title: string): Locator {
   return visible(page, "list-card").filter({
@@ -63,16 +73,21 @@ export async function createList(page: Page, title: string): Promise<Locator> {
   await visible(page, "create-list-input").fill(title);
   await visible(page, "create-list-submit").click();
   const cards = listCard(page, title);
+  let id = "";
   await expect
     .poll(async () => {
       const ids = await cards.evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute("data-list-id") ?? ""),
       );
-      return ids.length === 1 && !ids[0]?.startsWith("temp-");
+      const real = ids.find((value) => value && !value.startsWith("temp-"));
+      if (real && ids.every((value) => value === real)) id = real;
+      return Boolean(real) && ids.every((value) => value === real);
     })
     .toBe(true);
-  const id = await cards.getAttribute("data-list-id");
-  return page.locator(`[data-testid="list-card"][data-list-id="${id}"]:visible`);
+  // Уходящая копия временной карточки может ещё доигрывать анимацию.
+  const card = page.locator(`[data-testid="list-card"][data-list-id="${id}"]:visible`);
+  await expect(card).toHaveCount(1);
+  return card;
 }
 
 /**

@@ -1,20 +1,31 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
 import HeaderSettings from "@/components/layout/HeaderSettings";
 import ListsContainer from "@/components/lists/ListsContainer";
 import ListsSkeleton from "@/components/lists/ListsSkeleton";
 import { ListsApiProvider } from "@/components/providers/ListsApiProvider";
+import SpaceSwitcher from "@/components/spaces/SpaceSwitcher";
 import { SettingsProvider } from "@/components/providers/SettingsProvider";
 import ScrollToTop from "@/components/ui/ScrollToTop";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
 import { openDatabase, type Database } from "@/data/database";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
-import { createSpaceStore, createSpacesStore, defaultSpace, type SpaceStore } from "@/data/store";
+import {
+  createSpaceStore,
+  createSpacesStore,
+  type SpaceInfo,
+  type SpacesStore,
+  type SpaceStore,
+} from "@/data/store";
+import { useSpaces } from "@/data/use-spaces";
+import type { SpaceView } from "@/data/rules";
 import { useSpaceView } from "@/data/use-space-view";
+import { navigate, spaceIdFromPath, spacePath, usePathname } from "@/router";
 
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from "./locale";
+import { readSetting, writeSetting } from "./storage";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Владелец всех списков устройства для компонентов облачной версии. */
@@ -23,22 +34,35 @@ const LOCAL_USER_ID = "local";
 type Boot =
   | { state: "opening" }
   | { state: "failed" }
-  | { state: "ready"; db: Database; store: SpaceStore };
+  | { state: "ready"; db: Database; spaces: SpacesStore };
+
+/** Последнее открытое пространство: в него ведёт адрес без пространства. */
+const LAST_SPACE_KEY = "lastSpaceId";
 
 /**
  * Открытие базы — один раз на вкладку. При запуске заодно окончательно
- * удаляется то, что пролежало в корзине 30 дней; ошибка очистки не мешает
- * работе — она повторится при следующем запуске.
+ * удаляются пространства, пролежавшие в корзине 30 дней; ошибка очистки не
+ * мешает работе — она повторится при следующем запуске.
  */
-let booting: Promise<{ db: Database; store: SpaceStore }> | null = null;
+let booting: Promise<{ db: Database; spaces: SpacesStore }> | null = null;
 function boot() {
   booting ??= openDatabase().then((db) => {
-    const store = createSpaceStore(db, defaultSpace(db));
-    void createSpacesStore(db).purgeExpired().catch(() => undefined);
-    void store.purgeExpired().catch(() => undefined);
-    return { db, store };
+    const spaces = createSpacesStore(db);
+    void spaces.purgeExpired().catch(() => undefined);
+    return { db, spaces };
   });
   return booting;
+}
+
+/** Очистка корзины пространства — при первом его открытии во вкладке. */
+const purgedSpaces = new Set<string>();
+function openSpaceStore(db: Database, space: SpaceInfo): SpaceStore {
+  const store = createSpaceStore(db, space);
+  if (!purgedSpaces.has(space.id)) {
+    purgedSpaces.add(space.id);
+    void store.purgeExpired().catch(() => undefined);
+  }
+  return store;
 }
 
 export function LocalHome({
@@ -55,7 +79,7 @@ export function LocalHome({
   useEffect(() => {
     let active = true;
     boot().then(
-      ({ db, store }) => active && setStatus({ state: "ready", db, store }),
+      ({ db, spaces }) => active && setStatus({ state: "ready", db, spaces }),
       () => active && setStatus({ state: "failed" }),
     );
     return () => {
@@ -114,7 +138,7 @@ export function LocalHome({
             {t("storageError")}
           </p>
         )}
-        {status.state === "ready" && <SpaceLists db={status.db} store={status.store} />}
+        {status.state === "ready" && <ReadyHome db={status.db} spacesStore={status.spaces} />}
       </main>
       <ScrollToTop />
       <Toaster />
@@ -122,8 +146,118 @@ export function LocalHome({
   );
 }
 
-function SpaceLists({ db, store }: { db: Database; store: SpaceStore }) {
-  const view = useSpaceView(db, store);
+/**
+ * Пространство из адреса. Адрес без пространства или с неизвестным id
+ * (удалённым, с другого устройства) заменяется на последнее открытое, а
+ * если его нет — на основное.
+ */
+function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore }) {
+  const { spaces, refresh } = useSpaces(db, spacesStore);
+  const requestedId = spaceIdFromPath(usePathname());
+  const current = spaces?.find((space) => space.id === requestedId) ?? null;
+  const currentId = current?.id ?? null;
+  const verifiedId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!spaces) return;
+    if (currentId) {
+      writeSetting(LAST_SPACE_KEY, currentId);
+      return;
+    }
+    // Неизвестный id один раз сверяется с базой напрямую: подписка могла
+    // ещё не принести только что созданное пространство. Свежий список
+    // перезапустит эффект, и тогда уже решается, куда вести.
+    if (requestedId && verifiedId.current !== requestedId) {
+      verifiedId.current = requestedId;
+      void refresh();
+      return;
+    }
+    const remembered = readSetting(LAST_SPACE_KEY);
+    const target = spaces.find((space) => space.id === remembered) ?? spaces[0];
+    if (target) navigate(spacePath(target.id), { replace: true });
+  }, [spaces, currentId, requestedId, refresh]);
+
+  // Хранилище зависит только от id и владельца: переименование пространства
+  // не должно сбрасывать открытый вид.
+  const store = useMemo(
+    () => (current ? openSpaceStore(db, current) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- см. выше
+    [db, currentId],
+  );
+
+  // Показанное пространство отстаёт от выбранного на время смены: старое
+  // содержимое плавно уходит, пока новое читается из базы, и заглушка
+  // загрузки не мелькает между ними.
+  const [shown, setShown] = useState<{ store: SpaceStore; view: SpaceView } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const hasShown = useRef(false);
+
+  useEffect(() => {
+    if (!store) return;
+    let active = true;
+    const delay = hasShown.current && !prefersReducedMotion() ? LEAVE_MS : 0;
+    if (hasShown.current) setLeaving(true);
+    void Promise.all([store.view(), wait(delay)]).then(([view]) => {
+      if (!active) return;
+      hasShown.current = true;
+      setShown({ store, view });
+      setLeaving(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [store]);
+
+  const shownSpace = spaces?.find((space) => space.id === shown?.store.space.id);
+  const switcherSpaceId = current?.id ?? shownSpace?.id;
+  if (!spaces || !shown || !switcherSpaceId) return <ListsSkeleton />;
+  return (
+    <>
+      <div className="mb-5">
+        <SpaceSwitcher
+          db={db}
+          spacesStore={spacesStore}
+          spaces={spaces}
+          currentSpaceId={switcherSpaceId}
+        />
+      </div>
+      {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
+          каждого пространства своё. Без облака смена мгновенна, поэтому она
+          оформлена переходом: старое уходит (`content-leave`), новое
+          проявляется (`content-enter`). */}
+      <div
+        key={shown.store.space.id}
+        data-testid="space-content"
+        data-space-id={shown.store.space.id}
+        className={leaving ? "content-leave" : "content-enter"}
+        // Уходящее содержимое — прежнего пространства: ввод туда попал бы
+        // не в то пространство, которое уже выбрано в переключателе.
+        inert={leaving}
+      >
+        <SpaceLists db={db} store={shown.store} initialView={shown.view} />
+      </div>
+    </>
+  );
+}
+
+/** Длительность ухода старого содержимого; совпадает с `content-leave`. */
+const LEAVE_MS = 150;
+
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+const prefersReducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function SpaceLists({
+  db,
+  store,
+  initialView,
+}: {
+  db: Database;
+  store: SpaceStore;
+  initialView: SpaceView;
+}) {
+  const view = useSpaceView(db, store, initialView);
   const api = useMemo(() => createLocalListsApi(store), [store]);
   const data = useMemo(() => (view ? toListData(view) : null), [view]);
 

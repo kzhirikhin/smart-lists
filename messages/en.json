@@ -317,6 +317,10 @@
   "LocalFirst": {
     "language": "Language",
     "deviceHint": "Lists are stored only on this device",
-    "storageError": "Couldn't open storage on this device. The browser may be in private mode or blocking site data."
+    "storageError": "Couldn't open storage on this device. The browser may be in private mode or blocking site data.",
+    "spaces": {
+      "create": "Create space",
+      "deleteImpact": "The space moves to the trash together with its lists ({lists}) and groups ({groups}). You can restore it within 30 days."
+    }
   }
 }

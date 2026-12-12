@@ -73,7 +73,8 @@ import {
   beginDrag,
   endDrag,
 } from "@/lib/drag-gate";
-import { randomUUID } from "@/lib/uuid";
+import { useAppearing } from "@/lib/appearing";
+import { useFlipPositions } from "@/lib/flip";
 import {
   parseCollapsedIds,
   pruneCollapsedIds,
@@ -113,13 +114,15 @@ type SortableListCardProps = {
   showHandle: boolean;
   disabled: boolean;
   isCollapsed: boolean;
+  /** Карточка только что появилась — проиграть `card-enter`. */
+  isAppearing: boolean;
   dragLabel: string;
   children: (dragHandle: ReactNode) => ReactNode;
 };
 
 const SortableListCard = forwardRef<HTMLDivElement, SortableListCardProps>(
   function SortableListCard(
-    { list, showHandle, disabled, isCollapsed, dragLabel, children },
+    { list, showHandle, disabled, isCollapsed, isAppearing, dragLabel, children },
     presenceRef,
   ) {
     const {
@@ -175,17 +178,24 @@ const SortableListCard = forwardRef<HTMLDivElement, SortableListCardProps>(
           transition,
           zIndex: isDragging ? 30 : undefined,
         }}
-        initial={{ opacity: 0 }}
+        // Появление нового — CSS `card-enter` на обёртке, а карточка,
+        // перескочившая в соседнюю колонку, должна переехать, не мигнув.
+        initial={false}
         animate={{ opacity: isDragging ? (isCollapsed ? 0.18 : 0) : 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: isDragging && !isCollapsed ? 0 : 0.15 }}
         data-testid="list-sortable"
         data-list-id={list.id}
+        data-flip-id={list.id}
         data-drag-projection={
           isDragging ? (isCollapsed ? "visible" : "hidden") : "idle"
         }
       >
-        {children(dragHandle)}
+        {/* Масштаб — на внутренней обёртке: трансформ внешнего узла занят
+            dnd-kit. */}
+        <div className={isAppearing ? "card-enter" : undefined}>
+          {children(dragHandle)}
+        </div>
       </motion.div>
     );
   },
@@ -280,13 +290,29 @@ export default function ListsContainer({
     id: string;
   } | null>(null);
 
+  /**
+   * Короткое окно после отпускания карточки: порядок меняется уже без
+   * трансформов dnd-kit, и FLIP повёл бы карточку из прежнего места второй раз.
+   */
+  const [isDropSettling, setIsDropSettling] = useState(false);
+  useEffect(() => {
+    if (!isDropSettling) return;
+    const timer = setTimeout(() => setIsDropSettling(false), 500);
+    return () => clearTimeout(timer);
+  }, [isDropSettling]);
+
   /** Вкладка группы под карточкой во время переноса. */
   const [listDropTargetGroupId, setListDropTargetGroupId] = useState<
     string | null
   >(null);
 
   /** Активный фильтр группы. null = показывать все списки. Сохраняется в localStorage. */
-  const [activeGroupId, setActiveGroupId] = useState<string | null>(null);
+  // Сохранённые настройки вида читаются сразу, в первом рендере: серверной
+  // разметки нет, а восстановление эффектом после показа перестраивало
+  // карточки на глазах — при каждой смене пространства.
+  const [activeGroupId, setActiveGroupId] = useState<string | null>(
+    () => localStorage.getItem(groupStorageKey),
+  );
 
   /**
    * ID свёрнутых карточек.
@@ -297,7 +323,7 @@ export default function ListsContainer({
    * порядком, что и активная группа, — одним ключом на пространство.
    */
   const [collapsedListIds, setCollapsedListIds] = useState<Set<string>>(
-    () => new Set(),
+    () => parseCollapsedIds(localStorage.getItem(collapsedStorageKey)),
   );
 
   /**
@@ -308,29 +334,31 @@ export default function ListsContainer({
    * отдельный `SmartList` видит только свой список.
    */
   const [collapsedItemIds, setCollapsedItemIds] = useState<Set<string>>(
-    () => new Set(),
+    () => parseCollapsedIds(localStorage.getItem(collapsedItemsStorageKey)),
   );
 
   // isSearchOpen: управляет видимостью поля поиска. Сохраняется в localStorage.
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(
+    () => localStorage.getItem(tabStorageKey) === "search",
+  );
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   /**
    * Свёрнута ли верхняя панель создания и поиска.
    *
-   * По умолчанию раскрыта, поэтому серверная разметка совпадает с первым
-   * клиентским рендером: сохранённое значение приезжает эффектом после
-   * гидрации, как активная вкладка и набор свёрнутых карточек.
+   * По умолчанию раскрыта; сохранённое значение читается в первом рендере,
+   * как активная вкладка, группа и набор свёрнутых карточек.
    */
-  const [isPanelCollapsed, setIsPanelCollapsed] = useState(false);
+  const [isPanelCollapsed, setIsPanelCollapsed] = useState(
+    () => localStorage.getItem(panelStorageKey) === "collapsed",
+  );
 
   /**
    * Разрешена ли анимация сворачивания панели.
    *
-   * Сохранённое значение приезжает эффектом после гидрации: сервер отрисовал
-   * панель раскрытой, и её закрытие на загрузке — восстановление, а не действие
-   * пользователя. Анимировать там нечего: 180 мс схлопывания в самом верху
-   * страницы сдвигают всё под ней и читаются как сбой. Флаг включает первое же
+   * Сохранённое значение — восстановление, а не действие пользователя.
+   * Анимировать там нечего: 180 мс схлопывания в самом верху страницы
+   * сдвигают всё под ней и читаются как сбой. Флаг включает первое же
    * переключение руками.
    */
   const [isPanelAnimated, setIsPanelAnimated] = useState(false);
@@ -357,16 +385,6 @@ export default function ListsContainer({
     }, 350);
     return () => clearTimeout(timer);
   }, [searchInput]);
-
-  // Читаем сохранённые значения из localStorage только после гидрации,
-  // чтобы не было расхождения между серверным и клиентским HTML.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsSearchOpen(localStorage.getItem(tabStorageKey) === "search");
-    setIsPanelCollapsed(localStorage.getItem(panelStorageKey) === "collapsed");
-    const savedGroupId = localStorage.getItem(groupStorageKey);
-    if (savedGroupId) setActiveGroupId(savedGroupId);
-  }, [tabStorageKey, panelStorageKey, groupStorageKey]);
 
   /** Сворачивает или разворачивает верхнюю панель, запоминая выбор. */
   const handleTogglePanel = useCallback(() => {
@@ -483,15 +501,6 @@ export default function ListsContainer({
     () => ({ collapsedIds: collapsedItemIds, toggle: handleToggleItemCollapse }),
     [collapsedItemIds, handleToggleItemCollapse],
   );
-
-  /**
-   * Карта стабильных ключей для рендера карточек списков.
-   * Сопоставляет listId → renderKey, чтобы при замене temp-списка реальным
-   * React видел тот же ключ и не запускал exit/enter анимацию.
-   * Хранится в состоянии (обновляется иммутабельно), а не в ref:
-   * читать ref во время рендера запрещено (react-hooks/refs).
-   */
-  const [stableKeys, setStableKeys] = useState(() => new Map<string, string>());
 
   /**
    * Оптимистичный список всех списков покупок.
@@ -642,6 +651,9 @@ export default function ListsContainer({
       return true;
     });
   }, [optimisticLists]);
+
+  /** Списки, появившиеся после первого показа, — для анимации. */
+  const appearingListIds = useAppearing(uniqueLists.map((list) => list.id));
 
   /**
    * Справочник списков для переноса записей между списками.
@@ -1053,6 +1065,7 @@ export default function ListsContainer({
   const finishDnd = useCallback(() => {
     endDrag();
     setActiveDrag(null);
+    setIsDropSettling(true);
     setListDropTargetGroupId(null);
   }, []);
 
@@ -1144,87 +1157,24 @@ export default function ListsContainer({
    */
   const handleCreateList = useCallback(
     async (title: string) => {
-      const tempListId = `temp-${randomUUID()}`;
-
-      // Если активна группа — оптимистично включаем список в неё сразу
-      const activeGroup = activeGroupId
-        ? (groups.find((g) => g.id === activeGroupId) ?? null)
-        : null;
-      const firstPosition = activeGroupId
-        ? Math.min(
-            ...uniqueLists
-              .map(
-                (list) =>
-                  list.groups.find((group) => group.id === activeGroupId)
-                    ?.position,
-              )
-              .filter((position): position is number => position !== undefined),
-            1,
-          )
-        : 1;
-
-      // Оптимистичный объект с временным ID и данными текущего пользователя
-      const optimisticList: ListData = {
-        id: tempListId,
-        title,
-        note: null,
-        noteVersion: null,
-        items: [],
-        groups: activeGroup
-          ? [{ ...activeGroup, position: firstPosition - 1 }]
-          : [],
-      };
-
-      // Регистрируем стабильный ключ для рендера: tempId → tempId
-      setStableKeys((prev) => new Map(prev).set(tempListId, tempListId));
-
-      startTransition(() => {
-        setOptimisticLists({ action: "add", list: optimisticList });
-      });
-
-      // Передаём активную группу — список подключится к ней сразу
+      // Без временной карточки: локальное хранилище отвечает за десятки
+      // миллисекунд, а карточка, которая сначала временная, а потом
+      // настоящая, появлялась бы дважды. Настоящую приносит живая подписка.
+      // Активная группа передаётся, чтобы список сразу оказался в ней.
       const result = await api.createList({ title, groupId: activeGroupId });
-
       if (!result || !result.success) {
-        startTransition(() => {
-          setOptimisticLists({ action: "delete", listId: tempListId });
-        });
         toast.error(
           result?.error === "tooLong"
             ? t("errors.tooLong")
             : result?.error === "listLimitReached"
               ? t("errors.listLimitReached", { max: MAX_LISTS_PER_SPACE })
-              : result?.error === "dailyLimitReached"
-                ? t("errors.dailyLimitReached")
-                : t("errors.createFailed"),
+              : t("errors.createFailed"),
         );
         return { success: false };
       }
-
-      if (!result.list) {
-        startTransition(() => {
-          setOptimisticLists({ action: "delete", listId: tempListId });
-        });
-        toast.error(t("errors.createLoadFailed"));
-        return { success: false };
-      }
-
-      // Переносим стабильный ключ: теперь realId тоже рендерится под tempId
-      const realListId = result.list.id;
-      setStableKeys((prev) => new Map(prev).set(realListId, tempListId));
-
-      // Заменяем временный список реальным объектом из БД
-      startTransition(() => {
-        setOptimisticLists({
-          action: "replace",
-          listId: tempListId,
-          list: result.list,
-        });
-      });
-
       return { success: true };
     },
-    [setOptimisticLists, activeGroupId, groups, uniqueLists, api, t],
+    [activeGroupId, api, t],
   );
 
   /**
@@ -1355,6 +1305,16 @@ export default function ListsContainer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleConfirmDeleteGroup, isDeletingGroup, groupToDelete]);
 
+  /** Контейнер карточек текущей группы — для плавного переезда (FLIP). */
+  const groupViewRef = useRef<HTMLDivElement>(null);
+  useFlipPositions(
+    groupViewRef,
+    filteredLists.map((list) => list.id).join("|"),
+    // Смена группы и поиск — другой набор карточек, а не переезд.
+    `${activeGroupId ?? ""}|${searchQuery}`,
+    activeDrag === null && !isReorderingList && !isDropSettling,
+  );
+
   const draggedList =
     activeDrag?.type === "list"
       ? uniqueLists.find((list) => list.id === activeDrag.id) ?? null
@@ -1447,6 +1407,7 @@ export default function ListsContainer({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={activeGroupId ?? "all"}
+          ref={groupViewRef}
           data-testid="lists-group-view"
           data-group-id={activeGroupId ?? "all"}
           initial={{ opacity: 0 }}
@@ -1523,11 +1484,12 @@ export default function ListsContainer({
 
                     return (
                     <SortableListCard
-                      key={stableKeys.get(list.id) ?? list.id}
+                      key={list.id}
                       list={list}
                       showHandle={showDragHandle}
                       disabled={isDragDisabled}
                       isCollapsed={isListCollapsed}
+                      isAppearing={appearingListIds.has(list.id)}
                       dragLabel={t("ariaDragList", {
                         title: list.title,
                       })}

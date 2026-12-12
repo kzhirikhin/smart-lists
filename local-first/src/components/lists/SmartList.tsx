@@ -72,6 +72,7 @@ import { getItemStatus, type ItemStatus } from "@/lib/item-status";
 import ItemState from "@/components/lists/ItemState";
 import { MessageSquare } from "lucide-react";
 import CollapseChevron from "@/components/ui/CollapseChevron";
+import { useAppearing } from "@/lib/appearing";
 
 // ---------------------------------------------------------------------------
 // Типы данных
@@ -474,8 +475,6 @@ export default function SmartList({
   items,
   listId,
   currentUserId,
-  currentUserName,
-  currentUserEmail,
   showAuthors,
   showItemNumbers,
   showItemsCounter,
@@ -1041,32 +1040,12 @@ export default function SmartList({
     const trimmedName = newSubItemName.trim();
     if (!trimmedName) return;
 
-    // Вызывается только из submit-события формы подпункта, не при рендере.
-    // eslint-disable-next-line react-hooks/purity
-    const tempId = `temp-${Date.now()}`;
-
-    startTransition(() => {
-      setOptimisticItems({
-        action: "add",
-        itemId: tempId,
-        itemName: trimmedName,
-        parentId: parentItemId,
-        addedBy: {
-          id: currentUserId,
-          name: currentUserName,
-          email: currentUserEmail,
-        },
-      });
-    });
-
+    // Без временной строки — см. форму добавления пункта.
     setNewSubItemName("");
 
     const result = await api.addItem(listId, trimmedName, parentItemId);
 
     if (result && !result.success) {
-      startTransition(() => {
-        setOptimisticItems({ action: "delete", itemId: tempId });
-      });
       setNewSubItemName(trimmedName);
       toast.error(addItemErrorMessage(result.error));
     }
@@ -1264,8 +1243,13 @@ export default function SmartList({
    * просто перекрываются. Цвет совпадает с фоном карточки, поэтому в покое
    * ничего не меняется.
    */
+  /** Записи, появившиеся после первого показа списка, — для анимации. */
+  const appearingIds = useAppearing(optimisticItems.map((item) => item.id));
+
   const rowClassName = (item: Item, isCompleted: boolean) => {
-    const base = "py-2 px-1 transition-colors duration-200";
+    const base = `py-2 px-1 transition-colors duration-200${
+      appearingIds.has(item.id) ? " row-enter" : ""
+    }`;
     if (item.id === draggingItemId) {
       return `${base} relative z-20 cursor-grabbing rounded-md bg-white shadow-lg ring-1 ring-gray-200 dark:bg-zinc-800 dark:shadow-black/60 dark:ring-zinc-700`;
     }
@@ -2400,23 +2384,9 @@ export default function SmartList({
             const trimmedName = newItemName.trim();
             if (!trimmedName || isAddingItem) return;
 
-            // 1. Генерируем временный ID для оптимистичного обновления
-            const tempId = `temp-${Date.now()}`;
-
-            // 2. Мгновенно добавляем запись на экран
-            startTransition(() => {
-              setOptimisticItems({
-                action: "add",
-                itemId: tempId,
-                itemName: trimmedName,
-                addedBy: {
-                  id: currentUserId,
-                  name: currentUserName,
-                  email: currentUserEmail,
-                },
-              });
-            });
-
+            // Временной строки нет: локальное хранилище отвечает за
+            // десятки миллисекунд, а строка, которая сначала временная, а
+            // потом настоящая (с другим ключом), появлялась бы дважды.
             // 3. Сразу очищаем поле ввода (пользователь может начинать следующий)
             setNewItemName("");
             setIsAddingItem(true);
@@ -2426,11 +2396,8 @@ export default function SmartList({
 
             setIsAddingItem(false);
 
-            // 5. При ошибке — откат: удаляем временную запись и возвращаем введённое название
+            // При ошибке возвращаем введённое название в поле.
             if (result && !result.success) {
-              startTransition(() => {
-                setOptimisticItems({ action: "delete", itemId: tempId });
-              });
               setNewItemName(trimmedName);
               toast.error(addItemErrorMessage(result.error));
             }
