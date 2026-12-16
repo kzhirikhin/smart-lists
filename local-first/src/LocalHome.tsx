@@ -13,7 +13,7 @@ import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
 import { openDatabase, type Database } from "@/data/database";
-import { requestPersistenceOnce } from "@/pwa/persistence";
+import { refreshPersistence } from "@/pwa/persistence";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
 import {
   createSpaceStore,
@@ -53,9 +53,9 @@ function boot() {
   booting ??= openDatabase().then((db) => {
     const spaces = createSpacesStore(db);
     void spaces.purgeExpired().catch(() => undefined);
-    // Данные появились на устройстве — самое время попросить браузер их не
-    // удалять. Отказ не мешает работе: состояние видно в настройках.
-    void requestPersistenceOnce().catch(() => undefined);
+    // Данные на устройстве — просим браузер их не удалять. Повторяется при
+    // каждом запуске, пока он не согласится; отказ не мешает работе.
+    void refreshPersistence().catch(() => undefined);
     return { db, spaces };
   });
   return booting;

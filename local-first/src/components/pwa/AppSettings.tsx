@@ -1,28 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
 
 import { currentInstallOption, promptInstall, subscribeInstall } from "@/pwa/install";
-import { readPersistence, requestPersistence, type Persistence } from "@/pwa/persistence";
+import { currentPersistence, subscribePersistence } from "@/pwa/persistence";
 
 /**
  * Раздел меню настроек про само приложение: установка на устройство и
- * защита данных от автоочистки браузером.
+ * состояние защиты данных от автоочистки браузером (запрос — в
+ * `pwa/persistence.ts`, без кнопки).
  */
 export function AppSettings() {
   const t = useTranslations("LocalFirst.pwa");
   const install = useSyncExternalStore(subscribeInstall, currentInstallOption, () => "none" as const);
   const [showIosHint, setShowIosHint] = useState(false);
-  const [persistence, setPersistence] = useState<Persistence | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    void readPersistence().then((value) => {
-      if (active) setPersistence(value);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const persistence = useSyncExternalStore(subscribePersistence, currentPersistence, () => null);
 
   const buttonClass =
     "self-start rounded-md border border-gray-200 px-2.5 py-1 text-sm text-gray-700 transition hover:bg-gray-100 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800";
@@ -52,16 +43,6 @@ export function AppSettings() {
           <p className="text-xs text-gray-500 dark:text-zinc-400">
             {persistence === "persisted" ? t("storagePersisted") : t("storageNotPersisted")}
           </p>
-          {persistence === "not-persisted" && (
-            <button
-              type="button"
-              data-testid="storage-persist-request"
-              onClick={() => void requestPersistence().then(setPersistence)}
-              className={buttonClass}
-            >
-              {t("storageProtect")}
-            </button>
-          )}
         </div>
       )}
     </div>

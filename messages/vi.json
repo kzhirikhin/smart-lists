@@ -366,8 +366,7 @@
       "install": "Cài đặt ứng dụng",
       "installIosHint": "Nhấn Chia sẻ trong Safari và chọn “Thêm vào MH chính”.",
       "storagePersisted": "Trình duyệt sẽ không xóa dữ liệu khi thiếu dung lượng.",
-      "storageNotPersisted": "Trình duyệt có thể xóa dữ liệu khi thiếu dung lượng.",
-      "storageProtect": "Bảo vệ dữ liệu"
+      "storageNotPersisted": "Trình duyệt có thể xóa dữ liệu khi thiếu dung lượng."
     }
   }
 }

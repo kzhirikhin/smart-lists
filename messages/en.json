@@ -366,8 +366,7 @@
       "install": "Install app",
       "installIosHint": "Tap Share in Safari and choose “Add to Home Screen”.",
       "storagePersisted": "The browser won't delete the data when space runs low.",
-      "storageNotPersisted": "The browser may delete the data when space runs low.",
-      "storageProtect": "Protect data"
+      "storageNotPersisted": "The browser may delete the data when space runs low."
     }
   }
 }

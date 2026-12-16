@@ -366,8 +366,7 @@
       "install": "アプリをインストール",
       "installIosHint": "Safari の共有ボタンをタップし、「ホーム画面に追加」を選んでください。",
       "storagePersisted": "容量が不足してもブラウザはデータを削除しません。",
-      "storageNotPersisted": "容量が不足するとブラウザがデータを削除する場合があります。",
-      "storageProtect": "データを保護"
+      "storageNotPersisted": "容量が不足するとブラウザがデータを削除する場合があります。"
     }
   }
 }

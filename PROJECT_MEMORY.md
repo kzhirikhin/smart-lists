@@ -262,8 +262,8 @@ service worker `sw.ts` собирается плагином из `vite.config.t
 перезагружаются все вкладки; в dev SW не регистрируется. Manifest и иконки — в
 `public/`, ссылка на manifest с `crossorigin="use-credentials"` из-за входа
 Vercel на Preview. Пункт установки и состояние постоянного хранилища — в меню
-настроек (`AppSettings`); `persist()` запрашивается один раз после открытия
-базы. E2E `e2e/pwa.e2e.ts` имитирует новый деплой cookie `e2e-next-deploy`,
+настроек (`AppSettings`, без кнопки); `persist()` повторяется при каждом
+запуске, пока браузер не согласится, и после `appinstalled`. E2E `e2e/pwa.e2e.ts` имитирует новый деплой cookie `e2e-next-deploy`,
 которую понимает только preview с `SMART_LISTS_E2E=1`. Тест
 `src/declared-imports.test.ts` требует, чтобы каждый импортируемый пакет был в
 `local-first/package.json`: иначе Node молча нашёл бы его в корневом

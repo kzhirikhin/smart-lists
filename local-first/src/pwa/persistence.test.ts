@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { readPersistence, requestPersistence, requestPersistenceOnce } from "./persistence";
+import { ensurePersistence } from "./persistence";
 
 function fakeStorage(persisted: boolean, grant: boolean) {
   return {
@@ -9,29 +9,27 @@ function fakeStorage(persisted: boolean, grant: boolean) {
   };
 }
 
-function fakeSettings() {
-  const values = new Map<string, string>();
-  return { read: (key: string) => values.get(key) ?? null, write: (key: string, value: string) => void values.set(key, value) };
-}
-
-describe("persistence", () => {
-  it("читает и запрашивает состояние", async () => {
-    expect(await readPersistence(fakeStorage(true, true))).toBe("persisted");
-    expect(await readPersistence(null)).toBe("unsupported");
-    expect(await requestPersistence(fakeStorage(false, false))).toBe("not-persisted");
-  });
-
-  it("первый запрос — один раз на устройстве", async () => {
-    const storage = fakeStorage(false, false);
-    const settings = fakeSettings();
-    await requestPersistenceOnce(storage, settings);
-    await requestPersistenceOnce(storage, settings);
-    expect(storage.persist).toHaveBeenCalledTimes(1);
-  });
-
-  it("не просит, если уже разрешено", async () => {
+describe("ensurePersistence", () => {
+  it("не просит повторно, если браузер уже согласился", async () => {
     const storage = fakeStorage(true, true);
-    await requestPersistenceOnce(storage, fakeSettings());
+    expect(await ensurePersistence(storage)).toBe("persisted");
     expect(storage.persist).not.toHaveBeenCalled();
+  });
+
+  it("просит при каждом вызове, пока браузер отказывает", async () => {
+    const storage = fakeStorage(false, false);
+    expect(await ensurePersistence(storage)).toBe("not-persisted");
+    expect(await ensurePersistence(storage)).toBe("not-persisted");
+    expect(storage.persist).toHaveBeenCalledTimes(2);
+  });
+
+  it("сообщает о согласии и о неподдерживаемом браузере", async () => {
+    expect(await ensurePersistence(fakeStorage(false, true))).toBe("persisted");
+    expect(await ensurePersistence(null)).toBe("unsupported");
+  });
+
+  it("ошибка браузера — не согласие", async () => {
+    const storage = { persisted: vi.fn(async () => false), persist: vi.fn(async () => Promise.reject(new Error("x"))) };
+    expect(await ensurePersistence(storage)).toBe("not-persisted");
   });
 });
