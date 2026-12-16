@@ -359,6 +359,14 @@
       "loading": "読み込み中…",
       "failed": "版を元に戻せませんでした"
     },
-    "deleteListBody": "リスト「{title}」を本当に削除しますか？"
+    "deleteListBody": "リスト「{title}」を本当に削除しますか？",
+    "pwa": {
+      "updateReady": "新しいバージョンがあります",
+      "updateApply": "更新",
+      "install": "アプリをインストール",
+      "installIosHint": "Safari の共有ボタンをタップし、「ホーム画面に追加」を選んでください。",
+      "storagePersisted": "容量が不足してもブラウザはデータを削除しません。",
+      "storageNotPersisted": "容量が不足するとブラウザがデータを削除する場合があります。"
+    }
   }
 }

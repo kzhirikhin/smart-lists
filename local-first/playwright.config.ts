@@ -27,5 +27,7 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !isCI,
     timeout: 120_000,
+    // Включает имитацию нового деплоя для теста обновления (vite.config.ts).
+    env: { SMART_LISTS_E2E: "1" },
   },
 });

@@ -10,14 +10,15 @@
  * - умеет только `createScriptURL`: HTML и скрипты строкой по-прежнему
  *   блокируются, `innerHTML` и `eval` остаются закрыты;
  * - пропускает только файлы воркеров Evolu из собственной сборки
- *   (`/assets/Db.worker-*.js`, `/assets/Shared.worker-*.js`) того же origin,
+ *   (`/assets/Db.worker-*.js`, `/assets/Shared.worker-*.js`) и service
+ *   worker `/sw.js` (регистрация — тоже синк Trusted Types) того же origin,
  *   без query и fragment; всё остальное — исключение и отказ браузера;
  * - создаётся первым модулем приложения: CSP разрешает ровно одну политику с
  *   именем `default` (`trusted-types default` без `'allow-duplicates'`), так
  *   что чужой код после нас вторую создать не сможет.
  */
 
-const WORKER_PATH = /^\/assets\/(?:Db|Shared)\.worker-[\w-]+\.js$/;
+const WORKER_PATH = /^(?:\/assets\/(?:Db|Shared)\.worker-[\w-]+\.js|\/sw\.js)$/;
 
 /** Можно ли создать воркер из этого адреса. Вынесено отдельно ради юнит-теста. */
 export function isAllowedWorkerUrl(raw: string, origin: string): boolean {

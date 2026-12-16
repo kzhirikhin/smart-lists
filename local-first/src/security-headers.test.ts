@@ -83,3 +83,13 @@ describe("прочие заголовки безопасности", () => {
     expect(header("Permissions-Policy")).toContain("camera=()");
   });
 });
+
+describe("service worker", () => {
+  it("sw.js не кэшируется по HTTP", () => {
+    // Иначе CDN или браузер отдавали бы старый sw.js, и новая версия
+    // находилась бы с задержкой. Браузер и сам сверяет sw.js мимо кэша
+    // (`updateViaCache: "none"`), заголовок — вторая линия.
+    const rule = vercel.headers.find((r) => r.source === "/sw.js");
+    expect(rule?.headers).toContainEqual({ key: "Cache-Control", value: "no-cache" });
+  });
+});

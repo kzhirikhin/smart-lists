@@ -10,6 +10,11 @@ describe("isAllowedWorkerUrl", () => {
     expect(isAllowedWorkerUrl("/assets/Shared.worker-AbC12.js", ORIGIN)).toBe(true);
   });
 
+  it("пропускает service worker приложения", () => {
+    expect(isAllowedWorkerUrl("/sw.js", ORIGIN)).toBe(true);
+    expect(isAllowedWorkerUrl(`${ORIGIN}/sw.js`, ORIGIN)).toBe(true);
+  });
+
   it("отказывает всему остальному", () => {
     for (const url of [
       "https://evil.example/assets/Db.worker-abc.js",
@@ -19,6 +24,9 @@ describe("isAllowedWorkerUrl", () => {
       `${ORIGIN}/assets/../assets/Db.worker-abc.js`,
       `${ORIGIN}/assets/%2e%2e/Db.worker-abc.js`,
       `${ORIGIN}/other/Db.worker-abc.js`,
+      `${ORIGIN}/assets/sw.js`,
+      `${ORIGIN}/sw.js?v=1`,
+      "https://evil.example/sw.js",
       "data:text/javascript,alert(1)",
       "blob:https://smart-lists.example/123",
       "javascript:alert(1)",
