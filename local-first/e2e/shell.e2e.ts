@@ -66,44 +66,52 @@ test("выбор языка меняет текст и сохраняется п
   expect(problems.errors).toEqual([]);
 });
 
-test("явный выбор темы сильнее системной и применяется до первой отрисовки", async ({
-  page,
-}) => {
-  await page.emulateMedia({ colorScheme: "light" });
-  const problems = await watchProblems(page);
-  await page.goto("/");
-  await expect(page.getByTestId("theme-toggle")).toHaveAttribute(
-    "data-theme",
-    "light",
-  );
+test.describe("тема до первой отрисовки", () => {
+  // Тест придерживает модуль приложения через `page.route`, а запросы, на
+  // которые отвечает service worker, мимо него не проходят. Офлайн-кэш
+  // проверяет `pwa.e2e.ts`, здесь он только сделал бы тест зависимым от того,
+  // успел ли SW установиться до перезагрузки.
+  test.use({ serviceWorkers: "block" });
 
-  await page.getByTestId("theme-toggle").click();
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  test("явный выбор темы сильнее системной и применяется до первой отрисовки", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    const problems = await watchProblems(page);
+    await page.goto("/");
+    await expect(page.getByTestId("theme-toggle")).toHaveAttribute(
+      "data-theme",
+      "light",
+    );
 
-  // Класс должен стоять уже после разбора <head>, до запуска модулей React:
-  // это работа public/theme-init.js, и правило в нём совпадает с src/theme.ts.
-  // Модуль приложения придерживается, пока проверяется документ без React.
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
+    await page.getByTestId("theme-toggle").click();
+    await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+    // Класс должен стоять уже после разбора <head>, до запуска модулей React:
+    // это работа public/theme-init.js, и правило в нём совпадает с src/theme.ts.
+    // Модуль приложения придерживается, пока проверяется документ без React.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route(/\/assets\/index-[^/]*\.js$/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    // DOMContentLoaded ждёт модульные скрипты, поэтому ждём сам элемент #root.
+    await page.reload({ waitUntil: "commit" });
+    await page.waitForFunction(() => document.getElementById("root") !== null);
+    const beforeReact = await page.evaluate(() => ({
+      dark: document.documentElement.classList.contains("dark"),
+      rendered: (document.getElementById("root")?.childElementCount ?? 0) > 0,
+    }));
+    release();
+    expect(beforeReact).toEqual({ dark: true, rendered: false });
+    await expect(page.getByTestId("theme-toggle")).toHaveAttribute(
+      "data-theme",
+      "dark",
+    );
+    expect(problems.csp).toEqual([]);
+    expect(problems.errors).toEqual([]);
   });
-  await page.route(/\/assets\/index-[^/]*\.js$/, async (route) => {
-    await held;
-    await route.continue();
-  });
-  // DOMContentLoaded ждёт модульные скрипты, поэтому ждём сам элемент #root.
-  await page.reload({ waitUntil: "commit" });
-  await page.waitForFunction(() => document.getElementById("root") !== null);
-  const beforeReact = await page.evaluate(() => ({
-    dark: document.documentElement.classList.contains("dark"),
-    rendered: (document.getElementById("root")?.childElementCount ?? 0) > 0,
-  }));
-  release();
-  expect(beforeReact).toEqual({ dark: true, rendered: false });
-  await expect(page.getByTestId("theme-toggle")).toHaveAttribute(
-    "data-theme",
-    "dark",
-  );
-  expect(problems.csp).toEqual([]);
-  expect(problems.errors).toEqual([]);
 });

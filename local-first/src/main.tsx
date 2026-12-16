@@ -5,6 +5,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+// Ранний импорт: `beforeinstallprompt` может прийти до первого рендера
+// меню, а регистрация service worker'а ждёт загрузки страницы сама.
+import "./pwa/install";
+import "./pwa/update";
 import { LOCALE_STORAGE_KEY, detectLocale } from "./locale";
 import { loadMessages } from "./messages";
 import { readSetting } from "./storage";

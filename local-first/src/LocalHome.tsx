@@ -8,9 +8,12 @@ import { ListsApiProvider } from "@/components/providers/ListsApiProvider";
 import SpaceSwitcher from "@/components/spaces/SpaceSwitcher";
 import { SettingsProvider } from "@/components/providers/SettingsProvider";
 import ScrollToTop from "@/components/ui/ScrollToTop";
+import { AppSettings } from "@/components/pwa/AppSettings";
+import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
 import { openDatabase, type Database } from "@/data/database";
+import { requestPersistenceOnce } from "@/pwa/persistence";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
 import {
   createSpaceStore,
@@ -50,6 +53,9 @@ function boot() {
   booting ??= openDatabase().then((db) => {
     const spaces = createSpacesStore(db);
     void spaces.purgeExpired().catch(() => undefined);
+    // Данные появились на устройстве — самое время попросить браузер их не
+    // удалять. Отказ не мешает работе: состояние видно в настройках.
+    void requestPersistenceOnce().catch(() => undefined);
     return { db, spaces };
   });
   return booting;
@@ -129,6 +135,7 @@ export function LocalHome({
             <div className="h-5 w-px bg-gray-200 dark:bg-zinc-700" />
             <HeaderSettings testId="settings-trigger">
               <SettingsToggles />
+              <AppSettings />
             </HeaderSettings>
           </div>
         </header>
@@ -143,6 +150,7 @@ export function LocalHome({
       </main>
       <ScrollToTop />
       <Toaster />
+      <UpdateBanner />
     </SettingsProvider>
   );
 }
