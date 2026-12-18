@@ -13,12 +13,14 @@ import { AppSettings } from "@/components/pwa/AppSettings";
 import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { Toaster } from "@/components/ui/Toaster";
-import { openDatabase, type Database } from "@/data/database";
-import { refreshPersistence } from "@/pwa/persistence";
+import type { Database } from "@/data/database";
+import { currentSession, startSession, subscribeSession } from "@/data/session";
+import { LockScreen } from "@/components/security/LockScreen";
+import { PasskeyOffer } from "@/components/security/PasskeyOffer";
+import { SecurityDialog, SecurityMenuItems, type SecurityDialogKind } from "@/components/security/SecurityDialogs";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
 import {
   createSpaceStore,
-  createSpacesStore,
   type SpaceInfo,
   type SpacesStore,
   type SpaceStore,
@@ -36,31 +38,8 @@ import { ThemeToggle } from "./ThemeToggle";
 /** Владелец всех списков устройства для компонентов облачной версии. */
 const LOCAL_USER_ID = "local";
 
-type Boot =
-  | { state: "opening" }
-  | { state: "failed" }
-  | { state: "ready"; db: Database; spaces: SpacesStore };
-
 /** Последнее открытое пространство: в него ведёт адрес без пространства. */
 const LAST_SPACE_KEY = "lastSpaceId";
-
-/**
- * Открытие базы — один раз на вкладку. При запуске заодно окончательно
- * удаляются пространства, пролежавшие в корзине 30 дней; ошибка очистки не
- * мешает работе — она повторится при следующем запуске.
- */
-let booting: Promise<{ db: Database; spaces: SpacesStore }> | null = null;
-function boot() {
-  booting ??= openDatabase().then((db) => {
-    const spaces = createSpacesStore(db);
-    void spaces.purgeExpired().catch(() => undefined);
-    // Данные на устройстве — просим браузер их не удалять. Повторяется при
-    // каждом запуске, пока он не согласится; отказ не мешает работе.
-    void refreshPersistence().catch(() => undefined);
-    return { db, spaces };
-  });
-  return booting;
-}
 
 /** Очистка корзины пространства — при первом его открытии во вкладке. */
 const purgedSpaces = new Set<string>();
@@ -81,20 +60,12 @@ export function LocalHome({
   onLocaleChange: (locale: Locale) => void;
 }) {
   const t = useTranslations("LocalFirst");
-  const [status, setStatus] = useState<Boot>({ state: "opening" });
+  const status = useSyncExternalStore(subscribeSession, currentSession);
   const [backupDialog, setBackupDialog] = useState<BackupDialogKind | null>(null);
+  const [securityDialog, setSecurityDialog] = useState<SecurityDialogKind | null>(null);
   const saving = useSyncExternalStore(subscribeSaving, isSaving);
 
-  useEffect(() => {
-    let active = true;
-    boot().then(
-      ({ db, spaces }) => active && setStatus({ state: "ready", db, spaces }),
-      () => active && setStatus({ state: "failed" }),
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  useEffect(() => startSession(), []);
 
   return (
     <SettingsProvider>
@@ -138,18 +109,34 @@ export function LocalHome({
             <HeaderSettings testId="settings-trigger">
               <SettingsToggles />
               <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
+              <SecurityMenuItems
+                onOpen={setSecurityDialog}
+                disabled={status.state !== "ready"}
+                protection={status.state === "ready" ? status.db.protection : null}
+              />
               <AppSettings />
             </HeaderSettings>
           </div>
         </header>
 
         {status.state === "opening" && <ListsSkeleton />}
+        {status.state === "switching" && (
+          <p data-testid="session-switching" role="status" className="fade-enter mt-10 text-center text-sm text-gray-500 dark:text-zinc-400">
+            {t("security.switching")}
+          </p>
+        )}
+        {status.state === "locked" && <LockScreen auth={status.auth} />}
         {status.state === "failed" && (
           <p data-testid="storage-error" role="alert" className="text-red-600 dark:text-red-400">
             {t("storageError")}
           </p>
         )}
-        {status.state === "ready" && <ReadyHome db={status.db} spacesStore={status.spaces} />}
+        {status.state === "ready" && (
+          <>
+            <PasskeyOffer db={status.db} onAccept={() => setSecurityDialog("passkey")} />
+            <ReadyHome key={status.generation} db={status.db} spacesStore={status.spaces} />
+          </>
+        )}
       </main>
       <ScrollToTop />
       {backupDialog && status.state === "ready" && (
@@ -159,6 +146,9 @@ export function LocalHome({
           spaces={status.spaces}
           onClose={() => setBackupDialog(null)}
         />
+      )}
+      {securityDialog && status.state === "ready" && (
+        <SecurityDialog kind={securityDialog} db={status.db} onClose={() => setSecurityDialog(null)} />
       )}
       <Toaster />
       <UpdateBanner />

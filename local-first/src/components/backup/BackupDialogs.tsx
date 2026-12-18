@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
 
 import { MAX_BACKUP_BYTES, summarizeSpace, type BackupData } from "@/backup/format";
@@ -6,6 +6,7 @@ import { MIN_PASSWORD_LENGTH, createBackupFile, inspectBackupFile, openBackupFil
 import { collectBackup, importBackup } from "@/backup/service";
 import type { Database } from "@/data/database";
 import type { SpacesStore } from "@/data/store";
+import { Modal, inputClass, menuItemClass, primaryButton, secondaryButton } from "@/components/ui/Dialog";
 import toast from "@/lib/toast";
 import { navigate, spacePath } from "@/router";
 
@@ -29,38 +30,6 @@ export function BackupDialog({ kind, db, spaces, onClose }: Props) {
     <ImportDialog db={db} spaces={spaces} onClose={onClose} />
   );
 }
-
-function Modal({ testId, title, children, onClose }: { testId: string; title: string; children: ReactNode; onClose: () => void }) {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4 dark:bg-black/60" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        data-testid={testId}
-        onClick={(event) => event.stopPropagation()}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white p-5 shadow-lg dark:border dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-2xl dark:shadow-black/70"
-      >
-        <h3 className="mb-3 text-lg font-semibold">{title}</h3>
-        {children}
-      </div>
-    </div>
-  );
-}
-
-const inputClass =
-  "w-full rounded-md border border-gray-300 bg-transparent px-3 py-2 text-sm dark:border-zinc-600";
-const secondaryButton =
-  "rounded-md border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700";
-const primaryButton =
-  "rounded-md bg-gray-900 px-3 py-2 text-sm text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
 
 function ErrorLine({ text }: { text: string | null }) {
   if (!text) return null;
@@ -354,14 +323,12 @@ function ImportDialog({ db, spaces, onClose }: Omit<Props, "kind">) {
 /** Пункты меню настроек. Диалоги живут выше меню: меню закрывается от клика мимо. */
 export function BackupMenuItems({ onOpen, disabled }: { onOpen: (kind: BackupDialogKind) => void; disabled: boolean }) {
   const t = useTranslations("LocalFirst.backup");
-  const itemClass =
-    "self-start rounded-md border border-gray-200 px-2.5 py-1 text-sm text-gray-700 transition hover:bg-gray-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800";
   return (
     <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button type="button" data-testid="backup-export-open" disabled={disabled} onClick={() => onOpen("exportFile")} className={itemClass}>
+      <button type="button" data-testid="backup-export-open" disabled={disabled} onClick={() => onOpen("exportFile")} className={menuItemClass}>
         {t("exportOpen")}
       </button>
-      <button type="button" data-testid="backup-import-open" disabled={disabled} onClick={() => onOpen("importFile")} className={itemClass}>
+      <button type="button" data-testid="backup-import-open" disabled={disabled} onClick={() => onOpen("importFile")} className={menuItemClass}>
         {t("importOpen")}
       </button>
     </div>
