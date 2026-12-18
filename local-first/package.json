@@ -21,6 +21,8 @@
     "@dnd-kit/utilities": "3.2.2",
     "@evolu/common": "8.30.0",
     "@evolu/web": "3.9.1",
+    "@noble/ciphers": "2.4.0",
+    "@noble/hashes": "2.4.0",
     "framer-motion": "14.9.0",
     "lucide-react": "1.66.0",
     "react": "19.3.1",

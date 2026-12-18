@@ -367,6 +367,46 @@
       "installIosHint": "Safari の共有ボタンをタップし、「ホーム画面に追加」を選んでください。",
       "storagePersisted": "容量が不足してもブラウザはデータを削除しません。",
       "storageNotPersisted": "容量が不足するとブラウザがデータを削除する場合があります。"
+    },
+    "backup": {
+      "exportOpen": "ファイルへエクスポート",
+      "importOpen": "ファイルからインポート",
+      "exportTitle": "ファイルへエクスポート",
+      "exportHint": "このデバイスのすべてのスペース（リスト、項目、グループ、ゴミ箱）がファイルに含まれます。メモの編集履歴は含まれません。",
+      "password": "パスワード",
+      "passwordRepeat": "パスワード（確認）",
+      "passwordHint": "{min} 文字以上。パスワードはどこにも保存されません。パスワードがないとバックアップは開けず、復元もできません。",
+      "passwordTooShort": "パスワードは {min} 文字以上にしてください",
+      "passwordMismatch": "パスワードが一致しません",
+      "plain": "暗号化せずに保存",
+      "plainWarning": "ファイルを手にした人は誰でも読めます。また、改ざんされても検出できません。",
+      "cancel": "キャンセル",
+      "download": "ダウンロード",
+      "working": "お待ちください…",
+      "exported": "バックアップを保存しました",
+      "exportFailed": "バックアップを作成できませんでした",
+      "importTitle": "ファイルからインポート",
+      "importHint": "Smart Lists のバックアップファイルを選んでください。インポート前に内容が表示されます。",
+      "chooseFile": "バックアップファイル",
+      "chooseFileButton": "ファイルを選択",
+      "encryptedHint": "バックアップは暗号化されています。エクスポート時に設定したパスワードを入力してください。",
+      "open": "開く",
+      "previewHint": "{date} のバックアップ。インポートするものを選んでください：",
+      "inTrash": "（ゴミ箱）",
+      "summary": "リスト: {lists}、項目: {items}、グループ: {groups}、ゴミ箱: {trashed}",
+      "importAsNew": "選択した各スペースは新しいスペースとして追加されます。既存のデータは変更されません。",
+      "importSubmit": "インポート（{count}）",
+      "imported": "{count} 個のスペースをインポートしました",
+      "importFailed": "インポートが完了しませんでした。書き込めなかったスペースは削除され、インポート済みのスペースは残っています。",
+      "errors": {
+        "tooLarge": "バックアップとしては大きすぎるファイルです",
+        "notJson": "バックアップファイルではありません",
+        "unknownFormat": "Smart Lists のバックアップファイルではありません",
+        "unsupportedVersion": "新しいバージョンのアプリで作成されたバックアップです。アプリを更新してください",
+        "invalidData": "ファイルが破損しているか、変更されています",
+        "wrongPassword": "パスワードが違うか、ファイルが破損・変更されています",
+        "passwordRequired": "パスワードを入力してください"
+      }
     }
   }
 }

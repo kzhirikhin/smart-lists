@@ -367,6 +367,46 @@
       "installIosHint": "Nhấn Chia sẻ trong Safari và chọn “Thêm vào MH chính”.",
       "storagePersisted": "Trình duyệt sẽ không xóa dữ liệu khi thiếu dung lượng.",
       "storageNotPersisted": "Trình duyệt có thể xóa dữ liệu khi thiếu dung lượng."
+    },
+    "backup": {
+      "exportOpen": "Xuất ra tệp",
+      "importOpen": "Nhập từ tệp",
+      "exportTitle": "Xuất ra tệp",
+      "exportHint": "Tệp sẽ chứa mọi không gian trên thiết bị này: danh sách, mục, nhóm và thùng rác. Lịch sử chỉnh sửa ghi chú không được lưu.",
+      "password": "Mật khẩu",
+      "passwordRepeat": "Nhập lại mật khẩu",
+      "passwordHint": "Ít nhất {min} ký tự. Mật khẩu không được lưu ở đâu cả: thiếu nó thì không mở được bản sao, và không thể khôi phục mật khẩu.",
+      "passwordTooShort": "Mật khẩu phải có ít nhất {min} ký tự",
+      "passwordMismatch": "Mật khẩu không khớp",
+      "plain": "Lưu không mã hóa",
+      "plainWarning": "Bất kỳ ai có tệp đều đọc được, và không gì phát hiện được việc tệp bị sửa.",
+      "cancel": "Hủy",
+      "download": "Tải xuống",
+      "working": "Vui lòng chờ…",
+      "exported": "Đã lưu bản sao",
+      "exportFailed": "Không tạo được bản sao",
+      "importTitle": "Nhập từ tệp",
+      "importHint": "Chọn tệp sao lưu Smart Lists. Bạn sẽ thấy nội dung trước khi nhập.",
+      "chooseFile": "Tệp sao lưu",
+      "chooseFileButton": "Chọn tệp",
+      "encryptedHint": "Bản sao đã được mã hóa. Nhập mật khẩu đã đặt khi xuất.",
+      "open": "Mở",
+      "previewHint": "Bản sao ngày {date}. Chọn nội dung cần nhập:",
+      "inTrash": "(trong thùng rác)",
+      "summary": "danh sách: {lists}, mục: {items}, nhóm: {groups}, trong thùng rác: {trashed}",
+      "importAsNew": "Mỗi không gian được chọn sẽ được thêm mới. Dữ liệu hiện có không thay đổi.",
+      "importSubmit": "Nhập ({count})",
+      "imported": "Đã nhập {count} không gian",
+      "importFailed": "Nhập chưa xong. Không gian không ghi được đã bị xóa; các không gian đã nhập vẫn còn.",
+      "errors": {
+        "tooLarge": "Tệp quá lớn đối với bản sao",
+        "notJson": "Đây không phải tệp sao lưu",
+        "unknownFormat": "Đây không phải tệp sao lưu Smart Lists",
+        "unsupportedVersion": "Bản sao được tạo bởi phiên bản ứng dụng mới hơn. Hãy cập nhật ứng dụng",
+        "invalidData": "Tệp bị hỏng hoặc đã bị sửa",
+        "wrongPassword": "Sai mật khẩu, hoặc tệp bị hỏng hay đã bị sửa",
+        "passwordRequired": "Nhập mật khẩu"
+      }
     }
   }
 }
