@@ -237,14 +237,25 @@ function ImportDialog({ db, spaces, onClose }: Omit<Props, "kind">) {
       {state.step === "file" && (
         <>
           <p className="mb-4 text-sm text-gray-600 dark:text-zinc-400">{t("importHint")}</p>
-          <input
-            type="file"
-            accept=".json,application/json"
-            data-testid="backup-import-file"
-            aria-label={t("chooseFile")}
-            onChange={(event) => void pickFile(event.target.files?.[0])}
-            className="block w-full text-sm"
-          />
+          {/* Родная кнопка выбора файла без оформления выглядит как текст
+              «Обзор… Файл не выбран», поэтому поле скрыто, а нажимается
+              оформленная подпись. */}
+          <label className={`${primaryButton} inline-block cursor-pointer`}>
+            {t("chooseFileButton")}
+            <input
+              type="file"
+              accept=".json,application/json"
+              data-testid="backup-import-file"
+              aria-label={t("chooseFile")}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                // Тот же файл после ошибки можно выбрать снова.
+                event.target.value = "";
+                void pickFile(file);
+              }}
+              className="sr-only"
+            />
+          </label>
         </>
       )}
       {state.step === "password" && (

@@ -388,6 +388,7 @@
       "importTitle": "Nhập từ tệp",
       "importHint": "Chọn tệp sao lưu Smart Lists. Bạn sẽ thấy nội dung trước khi nhập.",
       "chooseFile": "Tệp sao lưu",
+      "chooseFileButton": "Chọn tệp",
       "encryptedHint": "Bản sao đã được mã hóa. Nhập mật khẩu đã đặt khi xuất.",
       "open": "Mở",
       "previewHint": "Bản sao ngày {date}. Chọn nội dung cần nhập:",

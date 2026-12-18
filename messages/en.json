@@ -388,6 +388,7 @@
       "importTitle": "Import from file",
       "importHint": "Choose a Smart Lists backup file. You'll see what's inside before anything is imported.",
       "chooseFile": "Backup file",
+      "chooseFileButton": "Choose file",
       "encryptedHint": "The backup is encrypted. Enter the password set during export.",
       "open": "Open",
       "previewHint": "Backup from {date}. Select what to import:",

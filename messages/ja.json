@@ -388,6 +388,7 @@
       "importTitle": "ファイルからインポート",
       "importHint": "Smart Lists のバックアップファイルを選んでください。インポート前に内容が表示されます。",
       "chooseFile": "バックアップファイル",
+      "chooseFileButton": "ファイルを選択",
       "encryptedHint": "バックアップは暗号化されています。エクスポート時に設定したパスワードを入力してください。",
       "open": "開く",
       "previewHint": "{date} のバックアップ。インポートするものを選んでください：",
