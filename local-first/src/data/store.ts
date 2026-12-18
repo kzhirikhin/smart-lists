@@ -36,6 +36,8 @@ import {
   type ShardOwner,
 } from "@evolu/common";
 
+import type { BackupSpace } from "@/backup/format";
+
 import type { Database } from "./database";
 import { compareByOrder, keyBetween } from "./order";
 import {
@@ -593,6 +595,95 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
     space,
     queries,
 
+    /**
+     * Строки пространства для резервной копии: всё, кроме окончательно
+     * удалённого, вместе с корзиной.
+     */
+    async backupRows(): Promise<SpaceRows> {
+      const rows = await loadRows();
+      return {
+        lists: rows.lists.filter(isAlive),
+        items: rows.items.filter(isAlive),
+        groups: rows.groups.filter(isAlive),
+        memberships: rows.memberships.filter(isAlive),
+      };
+    },
+
+    /**
+     * Заполняет пустое пространство содержимым проверенной копии
+     * (`backup/format.ts`): новые id, связи по `ref`.
+     *
+     * Списки пишутся по одному, от старых к новым: порядок списков в
+     * интерфейсе задаёт время создания строки (системное поле Evolu, задать
+     * его нельзя), поэтому каждый следующий список создаётся позже
+     * предыдущего. Записи списка — в том же пакете, что и сам список.
+     */
+    async importContent(content: BackupSpace): Promise<ActionResult> {
+      const listIds = new Map<string, ListId>();
+      const itemsByList = new Map<string, BackupSpace["items"]>();
+      for (const item of content.items) {
+        itemsByList.set(item.listRef, [...(itemsByList.get(item.listRef) ?? []), item]);
+      }
+      for (const list of content.lists) {
+        await nextMillisecond();
+        const result = await write((w) => {
+          const listId = w.insert("list", {
+            spaceId: space.id,
+            title: ListTitle.orThrow(list.title),
+            note: list.note === null ? null : Note.orThrow(list.note),
+            noteRev: list.note === null ? null : newRev(),
+            noteBaseRev: null,
+            trashedAt: list.trashedAt === null ? null : DateIso.orThrow(list.trashedAt),
+          }) as ListId;
+          listIds.set(list.ref, listId);
+          const items = itemsByList.get(list.ref) ?? [];
+          const itemIds = new Map<string, ItemId>();
+          // Родители раньше подпунктов: подпункту нужен новый id родителя.
+          for (const item of [...items].sort((a, b) => Number(a.parentRef !== null) - Number(b.parentRef !== null))) {
+            const id = w.insert("item", {
+              listId,
+              parentId: item.parentRef === null ? null : (itemIds.get(item.parentRef) ?? null),
+              name: ItemName.orThrow(item.name),
+              status: item.status,
+              statusText: item.statusText === null ? null : StatusText.orThrow(item.statusText),
+              note: item.note === null ? null : Note.orThrow(item.note),
+              noteRev: item.note === null ? null : newRev(),
+              noteBaseRev: null,
+              position: OrderKey.orThrow(item.position),
+              trashedAt: item.trashedAt === null ? null : DateIso.orThrow(item.trashedAt),
+            }) as ItemId;
+            itemIds.set(item.ref, id);
+          }
+        });
+        if (!result.success) return result;
+      }
+      return write((w) => {
+        const groupIds = new Map<string, GroupId>();
+        for (const group of content.groups) {
+          groupIds.set(
+            group.ref,
+            w.insert("listGroup", {
+              spaceId: space.id,
+              name: GroupName.orThrow(group.name),
+              position: OrderKey.orThrow(group.position),
+              trashedAt: group.trashedAt === null ? null : DateIso.orThrow(group.trashedAt),
+            }) as GroupId,
+          );
+        }
+        for (const membership of content.memberships) {
+          const groupId = groupIds.get(membership.groupRef);
+          const listId = listIds.get(membership.listRef);
+          if (!groupId || !listId) continue;
+          w.upsert("membership", {
+            id: membershipId(groupId, listId),
+            groupId,
+            listId,
+            position: OrderKey.orThrow(membership.position),
+          });
+        }
+      });
+    },
+
     /** Всё видимое в пространстве. */
     async view(): Promise<SpaceView> {
       return buildSpaceView(await loadRows());
@@ -1000,6 +1091,15 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
       return saveNote(kind, id as ListId | ItemId, current, version.note ?? "", expectedRev);
     },
   };
+}
+
+/** Ждёт смены миллисекунды: следующая строка получит более позднее время создания. */
+function nextMillisecond(): Promise<void> {
+  const start = Date.now();
+  return new Promise((resolve) => {
+    const check = () => (Date.now() > start ? resolve() : setTimeout(check, 1));
+    check();
+  });
 }
 
 /** Одно размещение на пару (группа, список) на всех устройствах. */

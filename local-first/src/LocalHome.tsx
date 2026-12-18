@@ -8,6 +8,7 @@ import { ListsApiProvider } from "@/components/providers/ListsApiProvider";
 import SpaceSwitcher from "@/components/spaces/SpaceSwitcher";
 import { SettingsProvider } from "@/components/providers/SettingsProvider";
 import ScrollToTop from "@/components/ui/ScrollToTop";
+import { BackupDialog, BackupMenuItems, type BackupDialogKind } from "@/components/backup/BackupDialogs";
 import { AppSettings } from "@/components/pwa/AppSettings";
 import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
@@ -81,6 +82,7 @@ export function LocalHome({
 }) {
   const t = useTranslations("LocalFirst");
   const [status, setStatus] = useState<Boot>({ state: "opening" });
+  const [backupDialog, setBackupDialog] = useState<BackupDialogKind | null>(null);
   const saving = useSyncExternalStore(subscribeSaving, isSaving);
 
   useEffect(() => {
@@ -135,6 +137,7 @@ export function LocalHome({
             <div className="h-5 w-px bg-gray-200 dark:bg-zinc-700" />
             <HeaderSettings testId="settings-trigger">
               <SettingsToggles />
+              <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
               <AppSettings />
             </HeaderSettings>
           </div>
@@ -149,6 +152,14 @@ export function LocalHome({
         {status.state === "ready" && <ReadyHome db={status.db} spacesStore={status.spaces} />}
       </main>
       <ScrollToTop />
+      {backupDialog && status.state === "ready" && (
+        <BackupDialog
+          kind={backupDialog}
+          db={status.db}
+          spaces={status.spaces}
+          onClose={() => setBackupDialog(null)}
+        />
+      )}
       <Toaster />
       <UpdateBanner />
     </SettingsProvider>

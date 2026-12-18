@@ -367,6 +367,45 @@
       "installIosHint": "Tap Share in Safari and choose “Add to Home Screen”.",
       "storagePersisted": "The browser won't delete the data when space runs low.",
       "storageNotPersisted": "The browser may delete the data when space runs low."
+    },
+    "backup": {
+      "exportOpen": "Export to file",
+      "importOpen": "Import from file",
+      "exportTitle": "Export to file",
+      "exportHint": "The file will contain every space on this device: lists, items, groups and trash. Note edit history is not included.",
+      "password": "Password",
+      "passwordRepeat": "Repeat password",
+      "passwordHint": "At least {min} characters. The password isn't stored anywhere: without it the backup can't be opened, and it can't be recovered.",
+      "passwordTooShort": "The password must be at least {min} characters",
+      "passwordMismatch": "Passwords don't match",
+      "plain": "Save without encryption",
+      "plainWarning": "Anyone who gets the file can read it, and nothing will detect changes made to it.",
+      "cancel": "Cancel",
+      "download": "Download",
+      "working": "Please wait…",
+      "exported": "Backup saved",
+      "exportFailed": "Couldn't create the backup",
+      "importTitle": "Import from file",
+      "importHint": "Choose a Smart Lists backup file. You'll see what's inside before anything is imported.",
+      "chooseFile": "Backup file",
+      "encryptedHint": "The backup is encrypted. Enter the password set during export.",
+      "open": "Open",
+      "previewHint": "Backup from {date}. Select what to import:",
+      "inTrash": "(in trash)",
+      "summary": "lists: {lists}, items: {items}, groups: {groups}, in trash: {trashed}",
+      "importAsNew": "Each selected space is added as a new one. Existing data stays unchanged.",
+      "importSubmit": "Import ({count})",
+      "imported": "{count, plural, one {Imported # space} other {Imported # spaces}}",
+      "importFailed": "Import didn't finish. The space that couldn't be written was removed; spaces already imported remain.",
+      "errors": {
+        "tooLarge": "The file is too large for a backup",
+        "notJson": "This isn't a backup file",
+        "unknownFormat": "This isn't a Smart Lists backup file",
+        "unsupportedVersion": "The backup was made by a newer version of the app. Update the app",
+        "invalidData": "The file is damaged or has been changed",
+        "wrongPassword": "Wrong password, or the file is damaged or has been changed",
+        "passwordRequired": "Enter the password"
+      }
     }
   }
 }
