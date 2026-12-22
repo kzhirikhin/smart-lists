@@ -12,5 +12,6 @@ declare global {
     space(spaceId?: string): Promise<SpaceStore>;
     sqliteTrue: 1;
     historyCount(ownerId: OwnerId): Promise<number>;
+    historyOwners(): Promise<number>;
   };
 }

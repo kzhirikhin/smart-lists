@@ -8,6 +8,7 @@ import {
   listCard,
   openApp,
   openItemMenu,
+  openListMenu,
   reloadSaved,
   spaceShown,
   visible,
@@ -123,6 +124,68 @@ test("пространство переименовывается и уходи�
   // Удалённое пространство по старому адресу не открывается.
   await page.goto(`/s/${tripId}`);
   await expect(page).toHaveURL(`/s/${defaultId}`);
+  expectClean(problems);
+});
+
+test("очистка истории оставляет списки на месте и убирает прежние тексты заметки", async ({ page, context }) => {
+  const problems = await watchProblems(page);
+  await openApp(page);
+  const defaultId = currentSpaceId(page);
+  const card = await createList(page, "Поездка");
+  await addItem(card, "Билеты");
+  await (await openListMenu(card)).getByTestId("list-note-add").click();
+  for (const text of ["черновик", "готово"]) {
+    if (text === "готово") await card.getByTestId("note-edit").click();
+    await visible(page, "note-textarea").fill(text);
+    await visible(page, "note-save").click();
+    await expect(card.getByTestId("note-text")).toContainText(text);
+  }
+  await expect(card.getByTestId("note-history-open")).toBeVisible();
+
+  const other = await context.newPage();
+  await openApp(other);
+  await expect(listCard(other, "Поездка")).toHaveCount(1);
+  // Ни одна вкладка не должна даже на миг показать пустое пространство.
+  for (const tab of [page, other]) {
+    await tab.evaluate(() => {
+      const state = window as unknown as { minCards: number };
+      const count = () => document.querySelectorAll('[data-testid="list-card"]').length;
+      state.minCards = count();
+      new MutationObserver(() => {
+        state.minCards = Math.min(state.minCards, count());
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+  }
+
+  await openSwitcher(page);
+  await visible(page, "space-clear-history-open").click();
+  await expect(visible(page, "clear-history-dialog")).toBeVisible();
+  await visible(page, "clear-history-cancel").click();
+  await expect(page.getByTestId("clear-history-dialog")).toHaveCount(0);
+
+  await openSwitcher(page);
+  await visible(page, "space-clear-history-open").click();
+  await visible(page, "clear-history-confirm").click();
+  await expect(visible(page, "toast-success")).toBeVisible();
+  await expect(page.getByTestId("clear-history-dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(`/s/${defaultId}`);
+  await spaceShown(page, defaultId);
+  await expect.poll(() => itemNames(listCard(page, "Поездка"))).toEqual(["Билеты"]);
+  for (const tab of [page, other]) {
+    expect(await tab.evaluate(() => (window as unknown as { minCards: number }).minCards)).toBe(1);
+  }
+
+  // Другая вкладка работает уже с новым владельцем: её правка видна здесь.
+  await addItem(listCard(other, "Поездка"), "Отель");
+  await expect.poll(() => itemNames(listCard(page, "Поездка"))).toEqual(["Билеты", "Отель"]);
+
+  await reloadSaved(page);
+  const reloaded = listCard(page, "Поездка");
+  await expect.poll(() => itemNames(reloaded)).toEqual(["Билеты", "Отель"]);
+  await reloaded.getByTestId("list-note-toggle").click();
+  await expect(reloaded.getByTestId("note-text")).toContainText("готово");
+  await reloaded.getByTestId("note-history-open").click();
+  await expect(visible(page, "note-history").getByTestId("note-history-entry")).toHaveCount(1);
   expectClean(problems);
 });
 

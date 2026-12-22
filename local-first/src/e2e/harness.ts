@@ -16,17 +16,18 @@ import { createQueryBuilder, ownerIdToOwnerIdBytes, sqliteTrue, type OwnerId } f
 
 import { openDatabase } from "../data/database";
 import { Schema } from "../data/schema";
-import { createSpaceStore, createSpacesStore, defaultSpace } from "../data/store";
+import { createSpaceStore, createSpacesStore } from "../data/store";
 
 const db = await openDatabase();
 const spaces = createSpacesStore(db);
+const defaultInfo = async () => (await spaces.list()).find((space) => space.isDefault) ?? null;
 
 const harness = {
   db,
   spaces,
-  defaultSpaceId: defaultSpace(db).id,
+  defaultSpaceId: (await defaultInfo())?.id,
   async space(spaceId?: string) {
-    const info = spaceId ? await spaces.get(spaceId) : defaultSpace(db);
+    const info = spaceId ? await spaces.get(spaceId) : await defaultInfo();
     if (!info) throw new Error("Нет пространства");
     return createSpaceStore(db, info);
   },
@@ -40,6 +41,14 @@ const harness = {
           .select(["column"])
           .where("ownerId", "=", ownerIdToOwnerIdBytes(ownerId)),
       ),
+      { cache: false },
+    );
+    return rows.length;
+  },
+  /** Сколько разных владельцев оставили данные на устройстве. */
+  async historyOwners() {
+    const rows = await db.evolu.loadQuery(
+      createQueryBuilder(Schema)((q) => q.selectFrom("evolu_history").select(["ownerId"]).distinct()),
       { cache: false },
     );
     return rows.length;

@@ -446,3 +446,138 @@ test("пространства изолированы, удаляются в к�
   expect(result.historyBefore).toBeGreaterThan(0);
   expect(result.historyAfter).toBe(0);
 });
+
+for (const kind of ["основное", "своё"] as const) {
+  test(`очистка истории: ${kind} пространство сохраняет содержимое и id, прежнее стёрто`, async ({ page }) => {
+    await openHarness(page);
+    const before = await page.evaluate(async (isCustom) => {
+      const spaceId = isCustom
+        ? ((await harness.spaces.create("Работа")).id as string)
+        : harness.defaultSpaceId;
+      const s = await harness.space(spaceId);
+      const group = (await s.createGroup("Дом")).id as string;
+      const older = (await s.createList({ title: "Старый" })).id as string;
+      const list = (await s.createList({ title: "Покупки", groupId: group })).id as string;
+      const first = await s.updateListNote(list, "первая версия", null);
+      await s.updateListNote(list, "вторая версия", first.noteRev ?? null);
+      const milk = (await s.addItem(list, "Молоко")).id as string;
+      const bread = (await s.addItem(list, "Хлеб")).id as string;
+      await s.addItem(list, "Безлактозное", milk);
+      await s.setItemStatus(bread, "IN_PROGRESS");
+      const trashed = (await s.addItem(list, "В корзине")).id as string;
+      await s.deleteItem(trashed);
+      const gone = (await s.addItem(list, "Навсегда")).id as string;
+      await s.deleteItem(gone);
+      await s.deleteForever("item", gone);
+      const rows = await s.backupRows();
+      return {
+        spaceId,
+        list,
+        ownerId: s.space.owner.id,
+        history: (await s.noteHistory("list", list)).map((h) => h.note),
+        titles: (await s.view()).lists.map((l) => l.id),
+        older,
+        rows,
+      };
+    }, kind === "своё");
+    expect(before.history).toEqual(["вторая версия", "первая версия"]);
+
+    const cleared = await page.evaluate(async ({ spaceId }) => {
+      // Очистка при запуске другой вкладки не должна задеть перенос.
+      const [result] = await Promise.all([
+        harness.spaces.clearHistory(spaceId),
+        harness.spaces.purgeExpired(),
+        harness.spaces.purgeExpired(),
+      ]);
+      return result;
+    }, before);
+    expect(cleared).toEqual({ success: true });
+
+    // Перезагрузка: результат лежит в базе, а очистка при запуске его не трогает.
+    await reopen(page);
+    const after = await page.evaluate(async ({ spaceId, list, ownerId }) => {
+      await harness.spaces.purgeExpired();
+      const s = await harness.space(spaceId);
+      return {
+        spaces: (await harness.spaces.list()).map((sp) => sp.name),
+        trashedSpaces: (await harness.spaces.trashed()).length,
+        sameOwner: s.space.owner.id === ownerId,
+        oldHistory: await harness.historyCount(ownerId),
+        history: (await s.noteHistory("list", list)).map((h) => h.note),
+        titles: (await s.view()).lists.map((l) => l.id),
+        trash: (await s.trash()).map((entry) => entry.kind),
+        rows: await s.backupRows(),
+        writable: (await s.addItem(list, "Новое")).success,
+      };
+    }, before);
+    expect(after.spaces).toEqual(kind === "своё" ? [null, "Работа"] : [null]);
+    expect(after.trashedSpaces).toBe(0);
+    expect(after.sameOwner).toBe(false);
+    expect(after.oldHistory).toBe(0);
+    expect(after.history).toEqual(["вторая версия"]);
+    expect(after.titles).toEqual(before.titles);
+    expect(after.trash).toEqual(["item"]);
+    expect(after.writable).toBe(true);
+    // Содержимое то же, кроме служебных меток правки и времени создания.
+    const plain = (rows: typeof before.rows) => ({
+      lists: rows.lists.map((row) => ({ ...row, noteRev: null, createdAt: "" })).sort(byId),
+      items: rows.items.map((row) => ({ ...row, noteRev: null })).sort(byId),
+      groups: [...rows.groups].sort(byId),
+      memberships: [...rows.memberships].sort(byId),
+    });
+    expect(plain(after.rows)).toEqual(plain(before.rows));
+  });
+}
+
+const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+
+test("очистка истории, оборванная на середине, не теряет данных и не оставляет копии", async ({ page }) => {
+  await openHarness(page);
+  const owners = await page.evaluate(async () => {
+    const s = await harness.space();
+    for (let i = 0; i < 40; i++) {
+      const list = (await s.createList({ title: `Список ${i}` })).id as string;
+      await s.addItem(list, "Запись");
+    }
+    const count = await harness.historyOwners();
+    void harness.spaces.clearHistory(harness.defaultSpaceId);
+    // Дожидаемся, когда новый владелец уже появился, но перенос ещё идёт.
+    while ((await harness.historyOwners()) < count + 2) await new Promise((r) => setTimeout(r, 1));
+    return count;
+  });
+  await reopen(page);
+  const after = await page.evaluate(async () => {
+    await harness.spaces.purgeExpired();
+    const view = await (await harness.space()).view();
+    return { lists: view.lists.length, owners: await harness.historyOwners() };
+  });
+  expect(after.lists).toBe(40);
+  // Реестр (AppOwner) и один владелец содержимого.
+  expect(owners).toBe(1);
+  expect(after.owners).toBe(2);
+});
+
+test("правка во время очистки истории не теряется", async ({ page }) => {
+  await openHarness(page);
+  const result = await page.evaluate(async () => {
+    const s = await harness.space();
+    let list = "";
+    for (let i = 0; i < 20; i++) list = (await s.createList({ title: `Список ${i}` })).id as string;
+    const clearing = harness.spaces.clearHistory(harness.defaultSpaceId);
+    await new Promise((r) => setTimeout(r, 20));
+    const added = await s.addItem(list, "Во время очистки");
+    const cleared = await clearing;
+    const view = await (await harness.space()).view();
+    const trashedMissing = await harness.spaces.clearHistory("unknown");
+    return {
+      added: added.success,
+      cleared,
+      names: view.lists.flatMap((l) => l.items.map((item) => item.name)),
+      trashedMissing,
+    };
+  });
+  expect(result.added).toBe(true);
+  expect(result.names).toEqual(["Во время очистки"]);
+  if (!result.cleared.success) expect(result.cleared.error).toBe("changedMeanwhile");
+  expect(result.trashedMissing).toEqual({ success: false, error: "notFound" });
+});

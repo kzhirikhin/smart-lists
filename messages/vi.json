@@ -322,6 +322,18 @@
       "create": "Tạo không gian",
       "deleteImpact": "Không gian sẽ được chuyển vào thùng rác cùng các danh sách ({lists}) và nhóm ({groups}). Bạn có thể khôi phục trong vòng 30 ngày."
     },
+    "clearHistory": {
+      "open": "Xóa lịch sử",
+      "title": "Xóa lịch sử của không gian “{name}”?",
+      "body": "Các phiên bản cũ của ghi chú và mọi thứ đã xóa vĩnh viễn sẽ bị xóa sạch. Danh sách, nhóm và thùng rác vẫn giữ nguyên.",
+      "irreversible": "Không thể khôi phục lịch sử.",
+      "confirm": "Xóa lịch sử",
+      "working": "Đang xóa…",
+      "done": "Đã xóa lịch sử",
+      "donePending": "Lịch sử sẽ được xóa vào lần mở ứng dụng tiếp theo",
+      "changed": "Không gian đã thay đổi trong lúc xóa lịch sử. Hãy thử lại.",
+      "failed": "Không xóa được lịch sử. Các danh sách không thay đổi."
+    },
     "trash": {
       "open": "Thùng rác",
       "back": "Về danh sách",
@@ -443,8 +455,8 @@
       "passkeyDisableConfirm": "Có, tắt",
       "passkeyDisabled": "Đã tắt bảo vệ bằng passkey",
       "passkeyErrors": {
-        "refused": "Passkey chưa được xác nhận: cửa sổ đã bị đóng, passkey đã bị xóa hoặc trình quản lý mật khẩu không cung cấp khóa PRF. Hãy thử lại hoặc chọn trình quản lý khác.",
-        "unavailable": "Trình quản lý mật khẩu này không hỗ trợ PRF nên không thể bảo vệ dữ liệu. Hãy chọn trình quản lý mật khẩu khác.",
+        "refused": "Passkey chưa được xác nhận. Hãy thử lại. Nếu vẫn không được, hãy chọn trình quản lý mật khẩu khác, ví dụ của Google.",
+        "unavailable": "Trình quản lý mật khẩu này chưa thể bảo vệ dữ liệu ứng dụng. Hãy chọn trình quản lý khác, ví dụ của Google.",
         "wrongKey": "Passkey này không khớp với dữ liệu trên thiết bị.",
         "unknown": "Không kết nối được với passkey. Hãy thử lại."
       },

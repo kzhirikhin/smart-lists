@@ -190,11 +190,12 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
   }, [spaces, currentId, requestedId, refresh]);
 
   // Хранилище зависит только от id и владельца: переименование пространства
-  // не должно сбрасывать открытый вид.
+  // не должно сбрасывать открытый вид, а очистка истории меняет владельца.
+  const currentOwnerId = current?.owner.id ?? null;
   const store = useMemo(
     () => (current ? openSpaceStore(db, current) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- см. выше
-    [db, currentId],
+    [db, currentId, currentOwnerId],
   );
 
   // Показанное пространство отстаёт от выбранного на время смены: старое
@@ -239,7 +240,7 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
           оформлена переходом: старое уходит (`content-leave`), новое
           проявляется (`content-enter`). */}
       <div
-        key={`${shown.store.space.id}:${inTrash ? "trash" : "lists"}`}
+        key={`${shown.store.space.owner.id}:${inTrash ? "trash" : "lists"}`}
         data-testid="space-content"
         data-space-id={shown.store.space.id}
         className={leaving ? "content-leave" : "content-enter"}

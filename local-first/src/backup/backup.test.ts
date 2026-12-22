@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { BACKUP_FORMAT, parseBackupData, summarizeSpace, type BackupData, type BackupSpace } from "./format";
 import { createBackupFile, inspectBackupFile, openBackupFile, toBase64 } from "./file";
-import { toBackupSpace, uniqueSpaceName } from "./service";
+import { toBackupSpace } from "./content";
+import { uniqueSpaceName } from "./service";
 
 const space = (overrides: Partial<BackupSpace> = {}): BackupSpace => ({
   name: "Дом",

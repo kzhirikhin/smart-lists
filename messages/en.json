@@ -322,6 +322,18 @@
       "create": "Create space",
       "deleteImpact": "The space moves to the trash together with its lists ({lists}) and groups ({groups}). You can restore it within 30 days."
     },
+    "clearHistory": {
+      "open": "Clear history",
+      "title": "Clear the history of “{name}”?",
+      "body": "Earlier versions of notes and everything deleted forever will be erased. Lists, groups and the trash stay as they are.",
+      "irreversible": "The history can't be brought back.",
+      "confirm": "Clear",
+      "working": "Clearing…",
+      "done": "History cleared",
+      "donePending": "The history will be erased the next time the app starts",
+      "changed": "Something in the space changed during the cleanup. Try again.",
+      "failed": "Couldn't clear the history. Your lists haven't changed."
+    },
     "trash": {
       "open": "Trash",
       "back": "Back to lists",
@@ -443,8 +455,8 @@
       "passkeyDisableConfirm": "Yes, turn off",
       "passkeyDisabled": "Passkey protection is off",
       "passkeyErrors": {
-        "refused": "The passkey wasn't confirmed: the prompt was closed, the passkey was deleted, or the password manager doesn't provide a PRF key. Try again or choose another password manager.",
-        "unavailable": "This password manager doesn't support PRF, so it can't protect your data. Choose another password manager.",
+        "refused": "The passkey wasn't confirmed. Try again. If it still doesn't work, choose another password manager, such as Google's.",
+        "unavailable": "This password manager can't protect app data yet. Choose another one, such as Google's.",
         "wrongKey": "This passkey doesn't match the data on this device.",
         "unknown": "Couldn't reach the passkey. Try again."
       },
