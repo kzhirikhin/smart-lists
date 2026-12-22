@@ -71,7 +71,7 @@ export function SecurityDialog({ kind, db, onClose }: { kind: SecurityDialogKind
   const t = useTranslations("LocalFirst.security");
   if (kind === "phrase") {
     return (
-      <Modal testId="security-phrase-dialog" title={t("phraseTitle")} onClose={onClose}>
+      <Modal closeOnBackdrop={false} testId="security-phrase-dialog" title={t("phraseTitle")} onClose={onClose}>
         <PhraseFlow db={db} onVerified={onClose} onCancel={onClose} />
       </Modal>
     );
@@ -221,7 +221,7 @@ function PasskeyDialog({ db, onClose }: { db: Database; onClose: () => void }) {
   const t = useTranslations("LocalFirst.security");
   const [verified, setVerified] = useState(() => isPhraseVerified(db.appOwner.id));
   return (
-    <Modal testId="security-passkey-dialog" title={t("passkeyTitle")} onClose={onClose}>
+    <Modal closeOnBackdrop={false} testId="security-passkey-dialog" title={t("passkeyTitle")} onClose={onClose}>
       {db.protection === "passkey" ? (
         <DisablePasskey onClose={onClose} />
       ) : verified ? (
@@ -385,7 +385,7 @@ function RestoreDialog({ db, onClose }: { db: Database; onClose: () => void }) {
   }
 
   return (
-    <Modal testId="security-restore-dialog" title={t("restoreTitle")} onClose={onClose}>
+    <Modal closeOnBackdrop={false} testId="security-restore-dialog" title={t("restoreTitle")} onClose={onClose}>
       <p className="mb-3 text-sm text-gray-600 dark:text-zinc-400">{t("restoreHint")}</p>
       <textarea
         data-testid="restore-phrase"

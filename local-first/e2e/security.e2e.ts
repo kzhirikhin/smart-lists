@@ -110,6 +110,9 @@ test.describe("фраза и passkey", () => {
     await expect(dialog.getByTestId("phrase-words")).toHaveCount(0);
     const words = await revealPhrase(page);
     expect(new Set(words).size).toBeGreaterThan(1);
+    // Случайный клик мимо окна не обрывает процесс посередине.
+    await page.mouse.click(5, 5);
+    await expect(dialog.getByTestId("phrase-words")).toBeVisible();
     await passCheck(page, words);
     await expect(dialog).toBeHidden();
 

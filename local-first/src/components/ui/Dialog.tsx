@@ -2,9 +2,22 @@ import { useEffect, type ReactNode } from "react";
 
 /**
  * Общее окно диалогов настроек (резервные копии, защита). Закрывается по Esc
- * и клику мимо окна.
+ * и клику мимо окна; многошаговые окна защиты отключают клик мимо
+ * (`closeOnBackdrop={false}`), чтобы случайный клик не обрывал процесс.
  */
-export function Modal({ testId, title, children, onClose }: { testId: string; title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({
+  testId,
+  title,
+  children,
+  onClose,
+  closeOnBackdrop = true,
+}: {
+  testId: string;
+  title: string;
+  children: ReactNode;
+  onClose: () => void;
+  closeOnBackdrop?: boolean;
+}) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -13,7 +26,7 @@ export function Modal({ testId, title, children, onClose }: { testId: string; ti
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4 dark:bg-black/60" onClick={onClose}>
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/40 p-4 dark:bg-black/60" onClick={closeOnBackdrop ? onClose : undefined}>
       <div
         role="dialog"
         aria-modal="true"
