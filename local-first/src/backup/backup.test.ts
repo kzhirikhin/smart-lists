@@ -79,7 +79,9 @@ describe("summarizeSpace", () => {
   });
 });
 
-describe("файл копии", () => {
+// Ключ считается с настоящими параметрами Argon2id, до трёх раз за тест: на
+// медленной машине это около 5 с — ровно предел Vitest по умолчанию.
+describe("файл копии", { timeout: 30_000 }, () => {
   it("открытая копия читается без пароля", async () => {
     const text = await createBackupFile(data(), { password: null });
     expect(inspectBackupFile(text)).toMatchObject({ ok: true, encrypted: false });
