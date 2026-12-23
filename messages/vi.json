@@ -322,18 +322,6 @@
       "create": "Tạo không gian",
       "deleteImpact": "Không gian sẽ được chuyển vào thùng rác cùng các danh sách ({lists}) và nhóm ({groups}). Bạn có thể khôi phục trong vòng 30 ngày."
     },
-    "clearHistory": {
-      "open": "Xóa lịch sử",
-      "title": "Xóa lịch sử của không gian “{name}”?",
-      "body": "Các phiên bản cũ của ghi chú và mọi thứ đã xóa vĩnh viễn sẽ bị xóa sạch. Danh sách, nhóm và thùng rác vẫn giữ nguyên.",
-      "irreversible": "Không thể khôi phục lịch sử.",
-      "confirm": "Xóa lịch sử",
-      "working": "Đang xóa…",
-      "done": "Đã xóa lịch sử",
-      "donePending": "Lịch sử sẽ được xóa vào lần mở ứng dụng tiếp theo",
-      "changed": "Không gian đã thay đổi trong lúc xóa lịch sử. Hãy thử lại.",
-      "failed": "Không xóa được lịch sử. Các danh sách không thay đổi."
-    },
     "trash": {
       "open": "Thùng rác",
       "back": "Về danh sách",
@@ -357,7 +345,15 @@
       "restored": "Đã khôi phục",
       "deleted": "Đã xóa vĩnh viễn",
       "failed": "Không thể thực hiện thao tác",
-      "limitReached": "Hết chỗ: hãy giải phóng chỗ trong không gian hoặc danh sách trước"
+      "limitReached": "Hết chỗ: hãy giải phóng chỗ trong không gian hoặc danh sách trước",
+      "emptyAll": "Dọn sạch thùng rác",
+      "emptyAllTitle": "Dọn sạch thùng rác?",
+      "emptyAllBody": "Mọi thứ trong thùng rác sẽ bị xóa và không thể khôi phục. Các phiên bản cũ của ghi chú trong không gian này cũng sẽ bị xóa.",
+      "emptyAllBodySpaces": "Mọi thứ trong thùng rác sẽ bị xóa và không thể khôi phục, kể cả các không gian đã xóa ({count}) cùng mọi danh sách. Các phiên bản cũ của ghi chú trong không gian này cũng sẽ bị xóa.",
+      "emptyAllConfirm": "Dọn sạch",
+      "emptied": "Đã dọn sạch thùng rác",
+      "emptiedPending": "Đã dọn sạch thùng rác. Phần còn sót sẽ được xóa vào lần mở tiếp theo",
+      "changedMeanwhile": "Danh sách đã thay đổi ở thẻ khác. Hãy thử lại"
     },
     "noteHistory": {
       "open": "Lịch sử",

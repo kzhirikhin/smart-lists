@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
-import { Check, ChevronDown, Eraser, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useTranslations } from "use-intl";
 
-import ClearHistoryDialog from "@/components/spaces/ClearHistoryDialog";
 import Tooltip from "@/components/ui/Tooltip";
 import type { Database } from "@/data/database";
 import { createSpaceStore, type SpaceInfo, type SpacesStore } from "@/data/store";
@@ -29,14 +28,12 @@ export default function SpaceSwitcher({
 }) {
   const t = useTranslations("Spaces");
   const local = useTranslations("LocalFirst.spaces");
-  const historyT = useTranslations("LocalFirst.clearHistory");
   const rootRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"idle" | "create" | "rename" | "delete">("idle");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [impact, setImpact] = useState<{ lists: number; groups: number } | null>(null);
-  const [clearing, setClearing] = useState<SpaceInfo | null>(null);
   const [isPending, startTransition] = useTransition();
   const current = spaces.find((space) => space.id === currentSpaceId) ?? spaces[0];
   const displayName = (space: SpaceInfo) => space.name ?? t("defaultName");
@@ -252,30 +249,15 @@ export default function SpaceSwitcher({
                   >
                     <Pencil size={16} /> {t("rename")}
                   </button>
+                  <button
+                    type="button"
+                    data-testid="space-delete-open"
+                    onClick={prepareDelete}
+                    className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+                  >
+                    <Trash2 size={16} /> {t("delete")}
+                  </button>
                 </>
-              )}
-              {current && (
-                <button
-                  type="button"
-                  data-testid="space-clear-history-open"
-                  onClick={() => {
-                    closeMenu();
-                    setClearing(current);
-                  }}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                >
-                  <Eraser size={16} /> {historyT("open")}
-                </button>
-              )}
-              {!current?.isDefault && (
-                <button
-                  type="button"
-                  data-testid="space-delete-open"
-                  onClick={prepareDelete}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
-                >
-                  <Trash2 size={16} /> {t("delete")}
-                </button>
               )}
             </div>
           )}
@@ -286,14 +268,6 @@ export default function SpaceSwitcher({
             </p>
           )}
         </div>
-      )}
-
-      {clearing && (
-        <ClearHistoryDialog
-          spacesStore={spacesStore}
-          space={clearing}
-          onClose={() => setClearing(null)}
-        />
       )}
     </div>
   );

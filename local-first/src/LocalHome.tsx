@@ -190,7 +190,7 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
   }, [spaces, currentId, requestedId, refresh]);
 
   // Хранилище зависит только от id и владельца: переименование пространства
-  // не должно сбрасывать открытый вид, а очистка истории меняет владельца.
+  // не должно сбрасывать открытый вид, а очистка корзины меняет владельца.
   const currentOwnerId = current?.owner.id ?? null;
   const store = useMemo(
     () => (current ? openSpaceStore(db, current) : null),

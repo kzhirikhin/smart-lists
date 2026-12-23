@@ -48,6 +48,7 @@ export default function TrashScreen({
   const [contents, setContents] = useState<Contents | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [emptying, setEmptying] = useState(false);
 
   const load = useCallback(async (): Promise<Contents> => {
     const [entries, view, spaces] = await Promise.all([
@@ -127,14 +128,41 @@ export default function TrashScreen({
     setPending(null);
   };
 
+  // После успеха экран открывается заново: у пространства новый владелец.
+  const emptyTrash = async () => {
+    if (busyId) return;
+    setBusyId("all");
+    const result = await spacesStore
+      .emptyTrash(store.space.id)
+      .catch(() => ({ success: false, error: "storageFailed" }));
+    if (result.success) toast.success(t("emptied"));
+    else if (result.error === "erasePending") toast.success(t("emptiedPending"));
+    else toast.error(t(result.error === "changedMeanwhile" ? "changedMeanwhile" : "failed"));
+    setEmptying(false);
+    setBusyId(null);
+  };
+
   if (!contents) return null;
   const { entries, listTitles, spaces, loadedAt } = contents;
 
   return (
     <section data-testid="trash-screen" className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold">{t("title")}</h2>
-        <p className="mt-1 text-sm text-gray-500 dark:text-zinc-400">{t("hint")}</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-xl font-bold">{t("title")}</h2>
+          <p className="mt-1 text-sm text-gray-500 dark:text-zinc-400">{t("hint")}</p>
+        </div>
+        {(entries.length > 0 || spaces.length > 0) && (
+          <button
+            type="button"
+            data-testid="trash-empty-all"
+            disabled={busyId !== null}
+            onClick={() => setEmptying(true)}
+            className="shrink-0 self-start rounded-md border border-gray-200 px-3 py-1.5 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:cursor-wait disabled:opacity-50 dark:border-zinc-700 dark:text-red-400 dark:hover:bg-red-950/30"
+          >
+            {t("emptyAll")}
+          </button>
+        )}
       </div>
 
       {entries.length === 0 && spaces.length === 0 && (
@@ -190,6 +218,24 @@ export default function TrashScreen({
             ))}
           </ul>
         </div>
+      )}
+
+      {emptying && (
+        <ConfirmModal
+          title={t("emptyAllTitle")}
+          body={
+            spaces.length > 0
+              ? t("emptyAllBodySpaces", { count: spaces.length })
+              : t("emptyAllBody")
+          }
+          confirmLabel={t("emptyAllConfirm")}
+          cancelLabel={t("cancel")}
+          isConfirming={busyId !== null}
+          onConfirm={() => void emptyTrash()}
+          onCancel={() => {
+            if (!busyId) setEmptying(false);
+          }}
+        />
       )}
 
       {pending && (
