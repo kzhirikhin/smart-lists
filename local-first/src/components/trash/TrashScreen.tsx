@@ -17,10 +17,6 @@ const LIMIT_ERRORS = new Set([
   "subItemLimitReached",
 ]);
 
-type Pending =
-  | { kind: TrashEntry["kind"]; id: string; title: string }
-  | { kind: "space"; id: string; title: string };
-
 type Contents = {
   entries: TrashEntry[];
   /** Названия списков пространства, включая удалённые, — для подписи записи. */
@@ -33,7 +29,7 @@ type Contents = {
 /**
  * Корзина пространства: списки, записи и группы, а ниже — удалённые
  * пространства этого устройства. Всё лежит 30 дней и затем удаляется само;
- * отсюда это можно вернуть или удалить сразу.
+ * отсюда это можно вернуть, а корзину — очистить целиком.
  */
 export default function TrashScreen({
   db,
@@ -47,7 +43,6 @@ export default function TrashScreen({
   const t = useTranslations("LocalFirst.trash");
   const [contents, setContents] = useState<Contents | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [emptying, setEmptying] = useState(false);
 
   const load = useCallback(async (): Promise<Contents> => {
@@ -110,23 +105,12 @@ export default function TrashScreen({
     }
   };
 
-  const restore = (kind: Pending["kind"], id: string) =>
+  const restore = (kind: TrashEntry["kind"] | "space", id: string) =>
     run(
       id,
       () => (kind === "space" ? spacesStore.restore(id) : store.restore(kind, id)),
       t("restored"),
     );
-
-  const confirmDelete = async () => {
-    if (!pending) return;
-    const { kind, id } = pending;
-    await run(
-      id,
-      () => (kind === "space" ? spacesStore.deleteForever(id) : store.deleteForever(kind, id)),
-      t("deleted"),
-    );
-    setPending(null);
-  };
 
   // После успеха экран открывается заново: у пространства новый владелец.
   const emptyTrash = async () => {
@@ -192,7 +176,6 @@ export default function TrashScreen({
               ]}
               busy={busyId !== null}
               onRestore={() => void restore(entry.kind, entry.id)}
-              onDelete={() => setPending({ kind: entry.kind, id: entry.id, title: entry.title })}
             />
           ))}
         </ul>
@@ -213,7 +196,6 @@ export default function TrashScreen({
                 details={[]}
                 busy={busyId !== null}
                 onRestore={() => void restore("space", space.id)}
-                onDelete={() => setPending({ kind: "space", id: space.id, title: space.name ?? "" })}
               />
             ))}
           </ul>
@@ -237,20 +219,6 @@ export default function TrashScreen({
           }}
         />
       )}
-
-      {pending && (
-        <ConfirmModal
-          title={t("confirmTitle")}
-          body={t(pending.kind === "space" ? "confirmSpaceBody" : "confirmBody", { title: pending.title })}
-          confirmLabel={t("deleteForever")}
-          cancelLabel={t("cancel")}
-          isConfirming={busyId !== null}
-          onConfirm={() => void confirmDelete()}
-          onCancel={() => {
-            if (!busyId) setPending(null);
-          }}
-        />
-      )}
     </section>
   );
 }
@@ -264,9 +232,8 @@ function TrashRow({
   details,
   busy,
   onRestore,
-  onDelete,
 }: {
-  kind: Pending["kind"];
+  kind: TrashEntry["kind"] | "space";
   id: string;
   title: string;
   trashedAt: string;
@@ -274,7 +241,6 @@ function TrashRow({
   details: (string | null)[];
   busy: boolean;
   onRestore: () => void;
-  onDelete: () => void;
 }) {
   const t = useTranslations("LocalFirst.trash");
   const format = useFormatter();
@@ -319,15 +285,6 @@ function TrashRow({
           className="rounded-md bg-gray-800 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-gray-700 disabled:cursor-wait disabled:opacity-50 dark:bg-zinc-200 dark:text-zinc-900 dark:hover:bg-white"
         >
           {t("restore")}
-        </button>
-        <button
-          type="button"
-          data-testid="trash-delete"
-          disabled={busy}
-          onClick={onDelete}
-          className="rounded-md border border-gray-200 px-3 py-1.5 text-sm text-red-600 transition-colors hover:bg-red-50 disabled:cursor-wait disabled:opacity-50 dark:border-zinc-700 dark:text-red-400 dark:hover:bg-red-950/30"
-        >
-          {t("deleteForever")}
         </button>
       </div>
     </li>

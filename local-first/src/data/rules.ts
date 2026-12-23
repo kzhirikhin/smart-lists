@@ -284,25 +284,6 @@ export function planPurge(rows: SpaceRows, now: Date): PurgePlan {
 }
 
 /**
- * Окончательное удаление одного объекта из корзины — вместе с тем, что
- * вернулось бы с ним: записями списка, подпунктами пункта, членствами.
- * Пусто, если объекта нет в корзине: живое так не удаляется.
- */
-export function planDeleteForever(
-  rows: SpaceRows,
-  kind: TrashEntry["kind"],
-  id: string,
-): PurgePlan {
-  if (!buildTrash(rows).some((entry) => entry.kind === kind && entry.id === id)) {
-    return { lists: [], groups: [], items: [], memberships: [] };
-  }
-  const source: readonly Trashable[] =
-    kind === "list" ? rows.lists : kind === "group" ? rows.groups : rows.items;
-  const target = source.find((row) => row.id === id);
-  return planRemoval(rows, (row) => row === target);
-}
-
-/**
  * Что удалить, если «умирают» строки, отмеченные `dies`, и всё, что от них
  * зависит. Уже удалённые строки тоже тянут за собой зависимые: так
  * подчищается то, что пришло удалённым с другого устройства.

@@ -466,9 +466,6 @@ for (const kind of ["основное", "своё"] as const) {
       await s.setItemStatus(bread, "IN_PROGRESS");
       const trashed = (await s.addItem(list, "В корзине")).id as string;
       await s.deleteItem(trashed);
-      const gone = (await s.addItem(list, "Навсегда")).id as string;
-      await s.deleteItem(gone);
-      await s.deleteForever("item", gone);
       const old = (await s.createList({ title: "Удалённый список" })).id as string;
       await s.deleteList(old);
       // Чужое пространство в корзине тоже должно исчезнуть.

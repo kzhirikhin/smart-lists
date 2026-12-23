@@ -27,7 +27,10 @@ const entry = (page: Page, title: string) =>
   });
 
 async function openTrash(page: Page): Promise<void> {
+  await visible(page, "settings-trigger").click();
   await visible(page, "trash-open").click();
+  // Переход закрывает меню.
+  await expect(page.getByTestId("trash-open")).toHaveCount(0);
   await expect(page).toHaveURL(/\/s\/[^/]+\/trash$/);
   await expect(visible(page, "trash-screen")).toBeVisible();
 }
@@ -63,7 +66,7 @@ test("список из корзины возвращается вместе с 
   expectClean(problems);
 });
 
-test("запись удаляется из корзины навсегда, список остаётся", async ({ page }) => {
+test("удалённая запись видна в корзине с названием списка, адрес открывается напрямую", async ({ page }) => {
   const problems = await watchProblems(page);
   await openApp(page);
   const card = await createList(page, "Дела");
@@ -74,22 +77,12 @@ test("запись удаляется из корзины навсегда, сп
   await expect.poll(() => itemNames(card)).toEqual(["Оставить"]);
 
   await openTrash(page);
-  const row = entry(page, "Выбросить");
-  await expect(row).toHaveAttribute("data-kind", "item");
-  await expect(row).toContainText("Дела");
-  // Отмена ничего не удаляет.
-  await row.getByTestId("trash-delete").click();
-  await visible(page, "confirm-modal-cancel").click();
-  await expect(row).toHaveCount(1);
-  await row.getByTestId("trash-delete").click();
-  await visible(page, "confirm-modal-confirm").click();
-  await expect(row).toHaveCount(0);
-
-  // Адрес корзины открывается напрямую и после перезагрузки.
   await expect(page.getByTestId("local-home")).toHaveAttribute("data-saving", "false");
   await page.reload();
   await expect(visible(page, "trash-screen")).toBeVisible();
-  await expect(visible(page, "trash-empty")).toBeVisible();
+  const row = entry(page, "Выбросить");
+  await expect(row).toHaveAttribute("data-kind", "item");
+  await expect(row).toContainText("Дела");
   await closeTrash(page);
   await expect.poll(() => itemNames(listCard(page, "Дела"))).toEqual(["Оставить"]);
   expectClean(problems);
@@ -119,7 +112,9 @@ test("пространство из корзины возвращается ил
   await openTrash(page);
   await entry(page, "Отпуск").getByTestId("trash-restore").click();
   await expect(entry(page, "Отпуск")).toHaveCount(0);
-  await entry(page, "Старое").getByTestId("trash-delete").click();
+  await visible(page, "trash-empty-all").click();
+  // Окно предупреждает, что сотрётся и удалённое пространство.
+  await expect(visible(page, "confirm-modal")).toContainText("1");
   await visible(page, "confirm-modal-confirm").click();
   await expect(entry(page, "Старое")).toHaveCount(0);
 
