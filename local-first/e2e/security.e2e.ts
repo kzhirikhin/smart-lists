@@ -53,9 +53,23 @@ async function opfsEntries(page: Page): Promise<string[]> {
   });
 }
 
-async function openSettingsItem(page: Page, testId: string) {
+async function openSecurity(page: Page) {
   await visible(page, "settings-trigger").click();
-  await visible(page, testId).click();
+  await visible(page, "security-open").click();
+  await expect(page.getByTestId("security-dialog")).toBeVisible();
+}
+
+async function openSecurityItem(page: Page, testId: string) {
+  await openSecurity(page);
+  await page.getByTestId(testId).click();
+}
+
+/** Ответ браузера на просьбу не удалять данные: Chromium решает сам, тест — за него. */
+async function answerPersistence(page: Page, granted: boolean) {
+  await page.addInitScript((value) => {
+    StorageManager.prototype.persisted = async () => value;
+    StorageManager.prototype.persist = async () => value;
+  }, granted);
 }
 
 /** Показывает фразу и возвращает её слова. Окно остаётся на шаге «показ». */
@@ -104,7 +118,7 @@ test.describe("фраза и passkey", () => {
   test("фраза показывается по кнопке и проверяется по трём словам", async ({ page }) => {
     const problems = await watchProblems(page);
     await openAppAt(page);
-    await openSettingsItem(page, "security-phrase-open");
+    await openSecurityItem(page, "security-phrase-open");
     const dialog = page.getByTestId("security-phrase-dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId("phrase-words")).toHaveCount(0);
@@ -114,13 +128,20 @@ test.describe("фраза и passkey", () => {
     await page.mouse.click(5, 5);
     await expect(dialog.getByTestId("phrase-words")).toBeVisible();
     await passCheck(page, words);
-    await expect(dialog).toBeHidden();
 
-    // Проверенная фраза больше не спрашивается перед включением passkey.
-    await openSettingsItem(page, "security-passkey-open");
+    // Шаг возвращает к списку пунктов; проверенная фраза больше не
+    // спрашивается перед включением passkey.
+    await expect(dialog).toBeHidden();
+    await page.getByTestId("security-passkey-open").click();
     const passkey = page.getByTestId("security-passkey-dialog");
     await expect(passkey.getByTestId("passkey-enable")).toBeVisible();
     await expect(passkey.getByTestId("passkey-needs-phrase")).toHaveCount(0);
+
+    // Esc в шаге — назад к пунктам, в самом окне — закрыть.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("security-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expectClean(problems);
   });
 
@@ -137,9 +158,10 @@ test.describe("фраза и passkey", () => {
     expect(await credentialCount(authenticator)).toBe(1);
     // Старая база устройства хранила фразу с публичным ключом — её больше нет.
     await expect.poll(() => opfsEntries(page), { timeout: 30_000 }).not.toContain(INSTANT_DIRECTORY);
-    await visible(page, "settings-trigger").click();
-    await expect(visible(page, "security-passkey-open")).toHaveAttribute("data-protection", "passkey");
-    await visible(page, "settings-trigger").click();
+    await openSecurity(page);
+    await expect(page.getByTestId("security-passkey-open")).toHaveAttribute("data-protection", "passkey");
+    await page.getByTestId("security-close").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     // Новый запуск — только через passkey.
     await page.reload();
@@ -149,7 +171,7 @@ test.describe("фраза и passkey", () => {
     expect(await credentialCount(authenticator)).toBe(1);
 
     // Отключение возвращает запуск без вопроса, данные на месте.
-    await openSettingsItem(page, "security-passkey-open");
+    await openSecurityItem(page, "security-passkey-open");
     await page.getByTestId("passkey-disable").click();
     await page.getByTestId("passkey-disable-confirm").click();
     await expect(listCard(page, "Секретный список")).toBeVisible();
@@ -164,17 +186,18 @@ test.describe("фраза и passkey", () => {
     await addAuthenticator(context, page, false);
     await openAppAt(page);
     await createList(page, "Обычный список");
-    await openSettingsItem(page, "security-phrase-open");
+    await openSecurityItem(page, "security-phrase-open");
     const words = await revealPhrase(page);
     await passCheck(page, words);
 
-    await openSettingsItem(page, "security-passkey-open");
+    await page.getByTestId("security-passkey-open").click();
     const dialog = page.getByTestId("security-passkey-dialog");
     await dialog.getByTestId("passkey-enable").click();
     const error = dialog.getByTestId("security-error");
     await expect(error).toBeVisible();
     await expect(error).toHaveAttribute("data-error", /DeviceSecretKey(Unavailable|Refused)/);
     await dialog.getByTestId("security-cancel").click();
+    await expect(page.getByTestId("security-passkey-open")).toHaveAttribute("data-protection", "none");
 
     await page.reload();
     await expect(page.getByTestId("lock-screen")).toHaveCount(0);
@@ -205,7 +228,7 @@ test.describe("фраза и passkey", () => {
     await expect(page.getByTestId("list-card")).toHaveCount(0);
 
     // Неверная и текущая фразы не принимаются.
-    await openSettingsItem(page, "security-restore-open");
+    await openSecurityItem(page, "security-restore-open");
     const dialog = page.getByTestId("security-restore-dialog");
     await dialog.getByTestId("restore-phrase").fill("один два три");
     await dialog.getByTestId("restore-submit").click();
@@ -219,7 +242,7 @@ test.describe("фраза и passkey", () => {
 
     await page.reload();
     await expect(listCard(page, "Важный список")).toBeVisible();
-    await openSettingsItem(page, "security-restore-open");
+    await openSecurityItem(page, "security-restore-open");
     await page.getByTestId("restore-phrase").fill(words.join(" "));
     await page.getByTestId("restore-submit").click();
     await expect(page.getByTestId("security-error")).toBeVisible();
@@ -235,6 +258,23 @@ test.describe("фраза и passkey", () => {
 
     await enablePasskeyFromOffer(page);
     await expectLocked(other);
+  });
+
+  test("предупреждение о браузере есть только при отказе хранить данные", async ({ context, page }) => {
+    await answerPersistence(page, false);
+    await openAppAt(page);
+    await openSecurity(page);
+    await expect(page.getByTestId("storage-warning")).toBeVisible();
+    await page.getByTestId("storage-warning-export").click();
+    await expect(page.getByTestId("backup-export-dialog")).toBeVisible();
+    await expect(page.getByTestId("security-dialog")).toHaveCount(0);
+
+    const calm = await context.newPage();
+    await answerPersistence(calm, true);
+    await openAppAt(calm);
+    await openSecurity(calm);
+    await expect(calm.getByTestId("security-restore-open")).toBeVisible();
+    await expect(calm.getByTestId("storage-warning")).toHaveCount(0);
   });
 
   test("«Не сейчас» скрывает предложение насовсем", async ({ page }) => {

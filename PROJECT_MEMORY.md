@@ -261,9 +261,9 @@ service worker `sw.ts` собирается плагином из `vite.config.t
 Новая версия ждёт кнопки «Обновить» (`UpdateBanner`), после неё
 перезагружаются все вкладки; в dev SW не регистрируется. Manifest и иконки — в
 `public/`, ссылка на manifest с `crossorigin="use-credentials"` из-за входа
-Vercel на Preview. Пункт установки и состояние постоянного хранилища — в меню
-настроек (`AppSettings`, без кнопки); `persist()` повторяется при каждом
-запуске, пока браузер не согласится, и после `appinstalled`. E2E `e2e/pwa.e2e.ts` имитирует новый деплой cookie `e2e-next-deploy`,
+Vercel на Preview. Пункт установки — в меню настроек (`AppSettings`);
+`persist()` повторяется при каждом запуске, пока браузер не согласится, и после
+`appinstalled`, а об отказе предупреждает окно «Защита данных». E2E `e2e/pwa.e2e.ts` имитирует новый деплой cookie `e2e-next-deploy`,
 которую понимает только preview с `SMART_LISTS_E2E=1`. Резервная копия (этап 5) —
 `local-first/src/backup/`: `format.ts` (данные копии и их проверка, связи по
 `ref`, без id базы), `file.ts` (обёртка, Argon2id + XChaCha20-Poly1305 из
@@ -278,7 +278,9 @@ Vercel на Preview. Пункт установки и состояние пос�
 в `device-directory.ts`; отключение и восстановление по фразе — там же),
 `src/data/session.ts` (состояние вкладки: открытие, экран «Разблокировать»,
 замена базы; другие вкладки перезагружаются через BroadcastChannel),
-`src/security/phrase.ts` и диалоги `components/security/`. WebAuthn не
+`src/security/phrase.ts` и `components/security/`: в меню настроек один пункт
+«Защита данных», его окно ведёт к passkey, фразе и восстановлению, отмена шага
+возвращает к пунктам. WebAuthn не
 принимает IP как домен: E2E с виртуальным аутентификатором (`e2e/security.e2e.ts`)
 открывает приложение на `localhost`. «Очистить корзину» (этап 5) — `emptyTrash` в
 `store.ts`: видимое содержимое переписывается новому владельцу с прежними id, в строке

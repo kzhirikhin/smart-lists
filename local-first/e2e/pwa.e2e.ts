@@ -115,8 +115,6 @@ test("приложение устанавливаемо, пункт устано
   await install.click();
   expect(await page.evaluate(() => (window as unknown as { prompted?: boolean }).prompted)).toBe(true);
   await expect(install).toHaveCount(0);
-
-  await expect(visible(page, "storage-persistence")).toHaveAttribute("data-state", /^(persisted|not-persisted)$/);
   expectClean(problems);
 });
 

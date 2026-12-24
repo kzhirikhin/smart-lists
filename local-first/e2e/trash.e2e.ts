@@ -116,6 +116,10 @@ test("пространство из корзины возвращается ил
   // Окно предупреждает, что сотрётся и удалённое пространство.
   await expect(visible(page, "confirm-modal")).toContainText("1");
   await visible(page, "confirm-modal-confirm").click();
+  // Строка пропадает и на миг переоткрытия экрана, раньше, чем стёрто
+  // пространство: перезагрузка в этот миг оборвала бы очистку. Конец виден по
+  // надписи о пустой корзине.
+  await expect(visible(page, "trash-empty")).toBeVisible();
   await expect(entry(page, "Старое")).toHaveCount(0);
 
   await visible(page, "space-switcher-trigger").click();
