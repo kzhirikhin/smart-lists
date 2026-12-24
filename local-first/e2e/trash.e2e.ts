@@ -27,7 +27,10 @@ const entry = (page: Page, title: string) =>
   });
 
 async function openTrash(page: Page): Promise<void> {
+  await visible(page, "settings-trigger").click();
   await visible(page, "trash-open").click();
+  // Переход закрывает меню.
+  await expect(page.getByTestId("trash-open")).toHaveCount(0);
   await expect(page).toHaveURL(/\/s\/[^/]+\/trash$/);
   await expect(visible(page, "trash-screen")).toBeVisible();
 }
@@ -63,7 +66,7 @@ test("список из корзины возвращается вместе с 
   expectClean(problems);
 });
 
-test("запись удаляется из корзины навсегда, список остаётся", async ({ page }) => {
+test("удалённая запись видна в корзине с названием списка, адрес открывается напрямую", async ({ page }) => {
   const problems = await watchProblems(page);
   await openApp(page);
   const card = await createList(page, "Дела");
@@ -74,22 +77,12 @@ test("запись удаляется из корзины навсегда, сп
   await expect.poll(() => itemNames(card)).toEqual(["Оставить"]);
 
   await openTrash(page);
-  const row = entry(page, "Выбросить");
-  await expect(row).toHaveAttribute("data-kind", "item");
-  await expect(row).toContainText("Дела");
-  // Отмена ничего не удаляет.
-  await row.getByTestId("trash-delete").click();
-  await visible(page, "confirm-modal-cancel").click();
-  await expect(row).toHaveCount(1);
-  await row.getByTestId("trash-delete").click();
-  await visible(page, "confirm-modal-confirm").click();
-  await expect(row).toHaveCount(0);
-
-  // Адрес корзины открывается напрямую и после перезагрузки.
   await expect(page.getByTestId("local-home")).toHaveAttribute("data-saving", "false");
   await page.reload();
   await expect(visible(page, "trash-screen")).toBeVisible();
-  await expect(visible(page, "trash-empty")).toBeVisible();
+  const row = entry(page, "Выбросить");
+  await expect(row).toHaveAttribute("data-kind", "item");
+  await expect(row).toContainText("Дела");
   await closeTrash(page);
   await expect.poll(() => itemNames(listCard(page, "Дела"))).toEqual(["Оставить"]);
   expectClean(problems);
@@ -119,7 +112,9 @@ test("пространство из корзины возвращается ил
   await openTrash(page);
   await entry(page, "Отпуск").getByTestId("trash-restore").click();
   await expect(entry(page, "Отпуск")).toHaveCount(0);
-  await entry(page, "Старое").getByTestId("trash-delete").click();
+  await visible(page, "trash-empty-all").click();
+  // Окно предупреждает, что сотрётся и удалённое пространство.
+  await expect(visible(page, "confirm-modal")).toContainText("1");
   await visible(page, "confirm-modal-confirm").click();
   await expect(entry(page, "Старое")).toHaveCount(0);
 
@@ -132,6 +127,70 @@ test("пространство из корзины возвращается ил
   await page.reload();
   await expect(visible(page, "trash-screen")).toBeVisible();
   await expect(visible(page, "trash-empty")).toBeVisible();
+  expectClean(problems);
+});
+
+test("очистка корзины стирает удалённое и прежние версии заметок, списки остаются", async ({ page, context }) => {
+  const problems = await watchProblems(page);
+  await openApp(page);
+  const spaceUrl = page.url();
+  const card = await createList(page, "Поездка");
+  await addItem(card, "Билеты");
+  await addItem(card, "Лишнее");
+  await (await openItemMenu(card, "Лишнее")).getByTestId("item-delete").click();
+  await visible(page, "item-delete-confirm").click();
+  await expect.poll(() => itemNames(card)).toEqual(["Билеты"]);
+  await (await openListMenu(card)).getByTestId("list-note-add").click();
+  for (const text of ["черновик", "готово"]) {
+    if (text === "готово") await card.getByTestId("note-edit").click();
+    await visible(page, "note-textarea").fill(text);
+    await visible(page, "note-save").click();
+    await expect(card.getByTestId("note-text")).toContainText(text);
+  }
+  await expect(card.getByTestId("note-history-open")).toBeVisible();
+
+  const other = await context.newPage();
+  await openApp(other);
+  await expect(listCard(other, "Поездка")).toHaveCount(1);
+  // Открытые списки не должны даже на миг опустеть.
+  await other.evaluate(() => {
+    const state = window as unknown as { minCards: number };
+    const count = () => document.querySelectorAll('[data-testid="list-card"]').length;
+    state.minCards = count();
+    new MutationObserver(() => {
+      state.minCards = Math.min(state.minCards, count());
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+
+  await openTrash(page);
+  await expect(entry(page, "Лишнее")).toHaveCount(1);
+  // Отмена ничего не удаляет.
+  await visible(page, "trash-empty-all").click();
+  await visible(page, "confirm-modal-cancel").click();
+  await expect(entry(page, "Лишнее")).toHaveCount(1);
+  await visible(page, "trash-empty-all").click();
+  await visible(page, "confirm-modal-confirm").click();
+  await expect(visible(page, "toast-success")).toBeVisible();
+  await expect(visible(page, "trash-empty")).toBeVisible();
+  await expect(page.getByTestId("trash-empty-all")).toHaveCount(0);
+  await expect(page.getByTestId("confirm-modal")).toHaveCount(0);
+
+  await closeTrash(page);
+  await expect(page).toHaveURL(spaceUrl);
+  await expect.poll(() => itemNames(listCard(page, "Поездка"))).toEqual(["Билеты"]);
+  expect(await other.evaluate(() => (window as unknown as { minCards: number }).minCards)).toBe(1);
+
+  // Другая вкладка работает уже с новым владельцем: её правка видна здесь.
+  await addItem(listCard(other, "Поездка"), "Отель");
+  await expect.poll(() => itemNames(listCard(page, "Поездка"))).toEqual(["Билеты", "Отель"]);
+
+  await reloadSaved(page);
+  const reloaded = listCard(page, "Поездка");
+  await expect.poll(() => itemNames(reloaded)).toEqual(["Билеты", "Отель"]);
+  await reloaded.getByTestId("list-note-toggle").click();
+  await expect(reloaded.getByTestId("note-text")).toContainText("готово");
+  await reloaded.getByTestId("note-history-open").click();
+  await expect(visible(page, "note-history").getByTestId("note-history-entry")).toHaveCount(1);
   expectClean(problems);
 });
 

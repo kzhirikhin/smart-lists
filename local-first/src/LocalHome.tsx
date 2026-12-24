@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useTranslations } from "use-intl";
 
 import HeaderSettings from "@/components/layout/HeaderSettings";
@@ -12,6 +12,7 @@ import { BackupDialog, BackupMenuItems, type BackupDialogKind } from "@/componen
 import { AppSettings } from "@/components/pwa/AppSettings";
 import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
+import { menuItemClass } from "@/components/ui/Dialog";
 import { Toaster } from "@/components/ui/Toaster";
 import type { Database } from "@/data/database";
 import { currentSession, startSession, subscribeSession } from "@/data/session";
@@ -108,6 +109,7 @@ export function LocalHome({
             <div className="h-5 w-px bg-gray-200 dark:bg-zinc-700" />
             <HeaderSettings testId="settings-trigger">
               <SettingsToggles />
+              {status.state === "ready" && <TrashMenuItem />}
               <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
               <SecurityMenuItems
                 onOpen={setSecurityDialog}
@@ -190,11 +192,12 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
   }, [spaces, currentId, requestedId, refresh]);
 
   // Хранилище зависит только от id и владельца: переименование пространства
-  // не должно сбрасывать открытый вид.
+  // не должно сбрасывать открытый вид, а очистка корзины меняет владельца.
+  const currentOwnerId = current?.owner.id ?? null;
   const store = useMemo(
     () => (current ? openSpaceStore(db, current) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- см. выше
-    [db, currentId],
+    [db, currentId, currentOwnerId],
   );
 
   // Показанное пространство отстаёт от выбранного на время смены: старое
@@ -232,14 +235,14 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
           spaces={spaces}
           currentSpaceId={switcherSpaceId}
         />
-        <TrashLink spaceId={switcherSpaceId} inTrash={inTrash} />
+        {inTrash && <BackToLists spaceId={switcherSpaceId} />}
       </div>
       {/* key: состояние интерфейса (вкладки, свёрнутое, оптимистичное) у
           каждого пространства своё. Без облака смена мгновенна, поэтому она
           оформлена переходом: старое уходит (`content-leave`), новое
           проявляется (`content-enter`). */}
       <div
-        key={`${shown.store.space.id}:${inTrash ? "trash" : "lists"}`}
+        key={`${shown.store.space.owner.id}:${inTrash ? "trash" : "lists"}`}
         data-testid="space-content"
         data-space-id={shown.store.space.id}
         className={leaving ? "content-leave" : "content-enter"}
@@ -257,49 +260,43 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
   );
 }
 
+/** Переход по ссылке без перезагрузки; с Ctrl и колесом — в новой вкладке. */
+function followLink(event: MouseEvent<HTMLAnchorElement>, href: string) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  event.preventDefault();
+  navigate(href);
+}
+
 /**
- * Переход между списками пространства и его корзиной. Ссылка, а не кнопка:
- * у корзины свой адрес, и его можно открыть в новой вкладке.
+ * Корзина в меню настроек. Ссылка, а не кнопка: у корзины свой адрес, и его
+ * можно открыть в новой вкладке. Меню после перехода закрывает `HeaderSettings`.
  */
-function TrashLink({ spaceId, inTrash }: { spaceId: string; inTrash: boolean }) {
+function TrashMenuItem() {
   const t = useTranslations("LocalFirst.trash");
-  const href = inTrash ? spacePath(spaceId) : trashPath(spaceId);
+  const spaceId = spaceIdFromPath(usePathname());
+  if (!spaceId) return null;
+  const href = trashPath(spaceId);
+  return (
+    <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
+      <a href={href} data-testid="trash-open" onClick={(event) => followLink(event, href)} className={menuItemClass}>
+        {t("open")}
+      </a>
+    </div>
+  );
+}
+
+function BackToLists({ spaceId }: { spaceId: string }) {
+  const t = useTranslations("LocalFirst.trash");
+  const href = spacePath(spaceId);
   return (
     <a
       href={href}
-      data-testid={inTrash ? "trash-close" : "trash-open"}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-        event.preventDefault();
-        navigate(href);
-      }}
+      data-testid="trash-close"
+      onClick={(event) => followLink(event, href)}
       className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
     >
-      {inTrash ? (
-        <>
-          <span aria-hidden>←</span>
-          {t("back")}
-        </>
-      ) : (
-        <>
-          <svg
-            viewBox="0 0 24 24"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M3 6h18" />
-            <path d="M8 6V4h8v2" />
-            <path d="M19 6l-1 14H6L5 6" />
-          </svg>
-          {t("open")}
-        </>
-      )}
+      <span aria-hidden>←</span>
+      {t("back")}
     </a>
   );
 }

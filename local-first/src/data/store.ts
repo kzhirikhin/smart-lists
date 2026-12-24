@@ -36,6 +36,7 @@ import {
   type ShardOwner,
 } from "@evolu/common";
 
+import { toBackupSpace, withoutTrash } from "@/backup/content";
 import type { BackupSpace } from "@/backup/format";
 
 import type { Database } from "./database";
@@ -52,7 +53,6 @@ import {
   isTrashExpired,
   markNoteHistory,
   normalizeNote,
-  planDeleteForever,
   planPurge,
   type GroupRow,
   type ItemRow,
@@ -188,6 +188,8 @@ export type SpaceInfo = {
   readonly name: string | null;
   readonly isDefault: boolean;
   readonly trashedAt: string | null;
+  /** Ключ, из которого выведен владелец; меняется при очистке корзины. */
+  readonly shardKey: string;
   readonly owner: ShardOwner;
 };
 
@@ -197,17 +199,31 @@ function shardOwner(db: Database, shardKey: string): ShardOwner {
   return deriveShardOwner(db.appOwner, ["space", shardKey]);
 }
 
-export function defaultSpace(db: Database): SpaceInfo {
-  return {
-    // Детерминированный id: основное пространство одинаково на всех
-    // устройствах с этой фразой и не требует строки в базе.
-    id: createIdFromString<"Space">("default-space", db.appOwner.id),
-    name: null,
-    isDefault: true,
-    trashedAt: null,
-    owner: shardOwner(db, DEFAULT_SHARD_KEY),
-  };
+/**
+ * Детерминированный id: основное пространство одинаково на всех устройствах
+ * с этой фразой. Строка в реестре появляется у него только после очистки
+ * корзины — в ней лежит ключ нового владельца.
+ */
+function defaultSpaceId(db: Database): SpaceId {
+  return createIdFromString<"Space">("default-space", db.appOwner.id);
 }
+
+/**
+ * Смена владельцев пространств — по одной на все вкладки. Очистка при запуске
+ * другой вкладки иначе стёрла бы нового владельца посреди переноса: до
+ * переключения он числится удалённым (см. `emptyTrash`).
+ */
+const OWNERS_LOCK = "smart-lists-space-owners";
+function withOwnersLock<T>(run: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(OWNERS_LOCK, run) as Promise<T>;
+}
+
+/**
+ * Время вкладкам перейти на нового владельца до стирания прежнего. Без него
+ * другая вкладка успевала записать правку уже стёртому владельцу, и та
+ * пропадала (ловит E2E `spaces.e2e.ts`), а экран мог на миг опустеть.
+ */
+const HANDOVER_MS = 500;
 
 export function createSpacesStore(db: Database) {
   const { evolu, appOwner } = db;
@@ -223,21 +239,89 @@ export function createSpacesStore(db: Database) {
   /** Все пространства, включая удалённые в корзину (для корзины и очистки). */
   const loadAll = async (): Promise<SpaceInfo[]> => {
     const rows = await loadRows();
+    const defaultId = defaultSpaceId(db);
+    const defaultKey = rows.find((row) => row.id === defaultId)?.shardKey ?? DEFAULT_SHARD_KEY;
     const custom = rows
-      .filter((row) => row.isDeleted !== sqliteTrue && row.name !== null && row.shardKey !== null)
+      .filter(
+        (row) =>
+          row.id !== defaultId && row.isDeleted !== sqliteTrue && row.name !== null && row.shardKey !== null,
+      )
       .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))
       .map((row) => ({
         id: row.id,
         name: row.name,
         isDefault: false,
         trashedAt: row.trashedAt,
+        shardKey: row.shardKey as string,
         owner: shardOwner(db, row.shardKey as string),
       }));
-    return [defaultSpace(db), ...custom];
+    return [
+      {
+        id: defaultId,
+        name: null,
+        isDefault: true,
+        trashedAt: null,
+        shardKey: defaultKey,
+        owner: shardOwner(db, defaultKey),
+      },
+      ...custom,
+    ];
   };
 
   const findCustom = async (spaceId: string) =>
     (await loadAll()).find((space) => space.id === spaceId && !space.isDefault) ?? null;
+
+  /** Переносит живое содержимое новому владельцу и стирает прежнего; см. `emptyTrash`. */
+  function rewriteWithoutTrash(spaceId: string): Promise<ActionResult> {
+    return withOwnersLock(async () => {
+      const space = (await loadAll()).find((s) => s.id === spaceId);
+      if (!space || space.trashedAt !== null) return fail("notFound");
+      const shardKey = ShardKey.orThrow(crypto.randomUUID());
+      const target: SpaceInfo = { ...space, shardKey, owner: shardOwner(db, shardKey) };
+
+      let leftoverId = "" as SpaceId;
+      const prepared = await commit(db, null, (w) => {
+        leftoverId = w.insert("space", {
+          // Имя обязательно по схеме; строка удалена и нигде не видна.
+          name: SpaceName.orThrow("-"),
+          shardKey,
+          trashedAt: null,
+        }) as SpaceId;
+        w.update("space", { id: leftoverId, isDeleted: sqliteTrue });
+      });
+      if (!prepared.success) return prepared;
+
+      const source = createSpaceStore(db, space);
+      const read = async () => toBackupSpace(space, withoutTrash(await source.backupRows()));
+      const content = await read();
+      const abort = async (error: string) => {
+        await evolu.deleteOwner(target.owner);
+        return fail(error);
+      };
+      const copied = await createSpaceStore(db, target).importContent(content, { keepIds: true });
+      if (!copied.success) return abort("storageFailed");
+
+      // Правка из другой вкладки во время переноса в копию не попала:
+      // потерять её хуже, чем попросить повторить.
+      const latest = (await loadAll()).find((s) => s.id === spaceId);
+      const unchanged =
+        latest?.shardKey === space.shardKey &&
+        latest.trashedAt === null &&
+        JSON.stringify(await read()) === JSON.stringify(content);
+      if (!unchanged) return abort("changedMeanwhile");
+
+      const switched = await commit(db, null, (w) => {
+        w.update("space", { id: space.id, shardKey });
+        w.update("space", { id: leftoverId, shardKey: ShardKey.orThrow(space.shardKey) });
+      });
+      if (!switched.success) return abort("storageFailed");
+
+      await new Promise((resolve) => setTimeout(resolve, HANDOVER_MS));
+      const erased = await evolu.deleteOwner(space.owner);
+      // Пространство уже переключено; прежнего владельца дотрёт запуск.
+      return erased.ok ? ok : fail("erasePending");
+    });
+  }
 
   return {
     /** Запрос реестра — для подписки на изменения (`useSpaces`). */
@@ -318,25 +402,52 @@ export function createSpacesStore(db: Database) {
      * строку реестра помечает удалённой, а данные владельца стирает с
      * устройства вместе с историей Evolu.
      */
-    async purgeExpired(now = new Date()): Promise<number> {
-      const rows = await loadRows();
-      let purged = 0;
-      for (const row of rows) {
-        if (row.shardKey === null) continue;
-        const expired = row.isDeleted !== sqliteTrue && isTrashExpired(row.trashedAt, now);
-        if (!expired && row.isDeleted !== sqliteTrue) continue;
-        if (expired) {
-          const marked = await commit(db, null, (w) =>
-            w.update("space", { id: row.id, isDeleted: sqliteTrue }),
-          );
-          if (!marked.success) continue;
+    purgeExpired(now = new Date()): Promise<number> {
+      return withOwnersLock(async () => {
+        const rows = await loadRows();
+        let purged = 0;
+        for (const row of rows) {
+          if (row.shardKey === null) continue;
+          const expired = row.isDeleted !== sqliteTrue && isTrashExpired(row.trashedAt, now);
+          if (!expired && row.isDeleted !== sqliteTrue) continue;
+          if (expired) {
+            const marked = await commit(db, null, (w) =>
+              w.update("space", { id: row.id, isDeleted: sqliteTrue }),
+            );
+            if (!marked.success) continue;
+          }
+          // Повторно для уже удалённых: строка могла прийти удалённой с
+          // другого устройства, а данные владельца здесь ещё лежат.
+          const deleted = await evolu.deleteOwner(shardOwner(db, row.shardKey));
+          if (deleted.ok && expired) purged++;
         }
-        // Повторно для уже удалённых: строка могла прийти удалённой с
-        // другого устройства, а данные владельца здесь ещё лежат.
-        const deleted = await evolu.deleteOwner(shardOwner(db, row.shardKey));
-        if (deleted.ok && expired) purged++;
+        return purged;
+      });
+    },
+
+    /**
+     * Очищает корзину по-настоящему: стирает с устройства удалённое в этом
+     * пространстве, прежние версии его заметок и все пространства из корзины.
+     *
+     * Evolu стирает данные только целиком у владельца, поэтому нынешнее
+     * содержимое переписывается новому владельцу, а прежний удаляется. id
+     * пространства, списков и записей остаются: адреса и настройки вида
+     * продолжают работать.
+     *
+     * Устойчивость к сбою держит служебная строка реестра, помеченная
+     * удалённой: её владельца стирает `purgeExpired` при каждом запуске. До
+     * переключения в ней ключ нового владельца (сбой оставит прежнее
+     * пространство и уберёт недописанную копию), а той же транзакцией, что
+     * переключает пространство, в неё ложится ключ прежнего.
+     */
+    async emptyTrash(spaceId: string): Promise<ActionResult> {
+      const result = await rewriteWithoutTrash(spaceId);
+      if (!result.success && result.error !== "erasePending") return result;
+      for (const space of await this.trashed()) {
+        const deleted = await this.deleteForever(space.id);
+        if (!deleted.success) return deleted;
       }
-      return purged;
+      return result;
     },
   };
 }
@@ -617,8 +728,21 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
      * интерфейсе задаёт время создания строки (системное поле Evolu, задать
      * его нельзя), поэтому каждый следующий список создаётся позже
      * предыдущего. Записи списка — в том же пакете, что и сам список.
+     *
+     * `keepIds` — при очистке корзины: `ref` здесь прежние id, и они
+     * сохраняются. Для файла копии нельзя: там `ref` — недоверенные строки.
      */
-    async importContent(content: BackupSpace): Promise<ActionResult> {
+    async importContent(content: BackupSpace, { keepIds = false } = {}): Promise<ActionResult> {
+      const put = <T extends "list" | "item" | "listGroup">(
+        w: Writer,
+        table: T,
+        ref: string,
+        values: Insert<T>,
+      ): string => {
+        if (!keepIds) return w.insert(table, values);
+        w.upsert(table, { ...values, id: ref } as unknown as Upsert<T>);
+        return ref;
+      };
       const listIds = new Map<string, ListId>();
       const itemsByList = new Map<string, BackupSpace["items"]>();
       for (const item of content.items) {
@@ -627,7 +751,7 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
       for (const list of content.lists) {
         await nextMillisecond();
         const result = await write((w) => {
-          const listId = w.insert("list", {
+          const listId = put(w, "list", list.ref, {
             spaceId: space.id,
             title: ListTitle.orThrow(list.title),
             note: list.note === null ? null : Note.orThrow(list.note),
@@ -640,7 +764,7 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
           const itemIds = new Map<string, ItemId>();
           // Родители раньше подпунктов: подпункту нужен новый id родителя.
           for (const item of [...items].sort((a, b) => Number(a.parentRef !== null) - Number(b.parentRef !== null))) {
-            const id = w.insert("item", {
+            const id = put(w, "item", item.ref, {
               listId,
               parentId: item.parentRef === null ? null : (itemIds.get(item.parentRef) ?? null),
               name: ItemName.orThrow(item.name),
@@ -662,7 +786,7 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
         for (const group of content.groups) {
           groupIds.set(
             group.ref,
-            w.insert("listGroup", {
+            put(w, "listGroup", group.ref, {
               spaceId: space.id,
               name: GroupName.orThrow(group.name),
               position: OrderKey.orThrow(group.position),
@@ -1051,23 +1175,6 @@ export function createSpaceStore(db: Database, space: SpaceInfo) {
         for (const id of plan.memberships) w.update("membership", { id: id as MembershipId, isDeleted: sqliteTrue });
       });
       return result.success ? total : 0;
-    },
-
-    /**
-     * Окончательно удаляет объект из корзины, не дожидаясь 30 дней. Строки
-     * помечаются удалёнными, как при автоочистке; полностью данные стираются
-     * только вместе с пространством.
-     */
-    async deleteForever(kind: TrashEntry["kind"], id: string): Promise<ActionResult> {
-      const plan = planDeleteForever(await loadRows(), kind, id);
-      const total = plan.lists.length + plan.items.length + plan.groups.length;
-      if (total === 0) return fail("notFound");
-      return write((w) => {
-        for (const id of plan.lists) w.update("list", { id: id as ListId, isDeleted: sqliteTrue });
-        for (const id of plan.items) w.update("item", { id: id as ItemId, isDeleted: sqliteTrue });
-        for (const id of plan.groups) w.update("listGroup", { id: id as GroupId, isDeleted: sqliteTrue });
-        for (const id of plan.memberships) w.update("membership", { id: id as MembershipId, isDeleted: sqliteTrue });
-      });
     },
 
     // ---- История заметок ----

@@ -337,15 +337,18 @@
       "containsLists": "danh sách: {lists}",
       "expiresIn": "{days, plural, =0 {sẽ bị xóa hôm nay} other {sẽ bị xóa sau # ngày}}",
       "restore": "Khôi phục",
-      "deleteForever": "Xóa vĩnh viễn",
-      "confirmTitle": "Xóa vĩnh viễn?",
-      "confirmBody": "Không thể khôi phục “{title}” nữa.",
-      "confirmSpaceBody": "Không gian “{title}” cùng mọi danh sách sẽ bị xóa khỏi thiết bị này. Không thể khôi phục.",
       "cancel": "Hủy",
       "restored": "Đã khôi phục",
-      "deleted": "Đã xóa vĩnh viễn",
       "failed": "Không thể thực hiện thao tác",
-      "limitReached": "Hết chỗ: hãy giải phóng chỗ trong không gian hoặc danh sách trước"
+      "limitReached": "Hết chỗ: hãy giải phóng chỗ trong không gian hoặc danh sách trước",
+      "emptyAll": "Dọn sạch thùng rác",
+      "emptyAllTitle": "Dọn sạch thùng rác?",
+      "emptyAllBody": "Mọi thứ trong thùng rác sẽ bị xóa và không thể khôi phục. Các phiên bản cũ của ghi chú trong không gian này cũng sẽ bị xóa.",
+      "emptyAllBodySpaces": "Mọi thứ trong thùng rác sẽ bị xóa và không thể khôi phục, kể cả các không gian đã xóa ({count}) cùng mọi danh sách. Các phiên bản cũ của ghi chú trong không gian này cũng sẽ bị xóa.",
+      "emptyAllConfirm": "Dọn sạch",
+      "emptied": "Đã dọn sạch thùng rác",
+      "emptiedPending": "Đã dọn sạch thùng rác. Phần còn sót sẽ được xóa vào lần mở tiếp theo",
+      "changedMeanwhile": "Danh sách đã thay đổi ở thẻ khác. Hãy thử lại"
     },
     "noteHistory": {
       "open": "Lịch sử",
@@ -443,8 +446,8 @@
       "passkeyDisableConfirm": "Có, tắt",
       "passkeyDisabled": "Đã tắt bảo vệ bằng passkey",
       "passkeyErrors": {
-        "refused": "Passkey chưa được xác nhận: cửa sổ đã bị đóng, passkey đã bị xóa hoặc trình quản lý mật khẩu không cung cấp khóa PRF. Hãy thử lại hoặc chọn trình quản lý khác.",
-        "unavailable": "Trình quản lý mật khẩu này không hỗ trợ PRF nên không thể bảo vệ dữ liệu. Hãy chọn trình quản lý mật khẩu khác.",
+        "refused": "Passkey chưa được xác nhận. Hãy thử lại. Nếu vẫn không được, hãy chọn trình quản lý mật khẩu khác, ví dụ của Google.",
+        "unavailable": "Trình quản lý mật khẩu này chưa thể bảo vệ dữ liệu ứng dụng. Hãy chọn trình quản lý khác, ví dụ của Google.",
         "wrongKey": "Passkey này không khớp với dữ liệu trên thiết bị.",
         "unknown": "Không kết nối được với passkey. Hãy thử lại."
       },

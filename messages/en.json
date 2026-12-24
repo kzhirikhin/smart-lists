@@ -337,15 +337,18 @@
       "containsLists": "lists: {lists}",
       "expiresIn": "{days, plural, =0 {removed today} one {removed in # day} other {removed in # days}}",
       "restore": "Restore",
-      "deleteForever": "Delete forever",
-      "confirmTitle": "Delete forever?",
-      "confirmBody": "“{title}” can no longer be restored.",
-      "confirmSpaceBody": "The space “{title}” and all its lists will be erased from this device. It cannot be restored.",
       "cancel": "Cancel",
       "restored": "Restored",
-      "deleted": "Deleted forever",
       "failed": "Could not complete the action",
-      "limitReached": "No room: free up space in the space or list first"
+      "limitReached": "No room: free up space in the space or list first",
+      "emptyAll": "Empty trash",
+      "emptyAllTitle": "Empty the trash?",
+      "emptyAllBody": "Everything in the trash will be erased and can't be restored. Earlier versions of notes in this space will be erased too.",
+      "emptyAllBodySpaces": "Everything in the trash will be erased and can't be restored, including deleted spaces ({count}) with all their lists. Earlier versions of notes in this space will be erased too.",
+      "emptyAllConfirm": "Empty",
+      "emptied": "Trash emptied",
+      "emptiedPending": "Trash emptied. The leftovers will be erased at the next start",
+      "changedMeanwhile": "Your lists changed in another tab. Try again"
     },
     "noteHistory": {
       "open": "History",
@@ -443,8 +446,8 @@
       "passkeyDisableConfirm": "Yes, turn off",
       "passkeyDisabled": "Passkey protection is off",
       "passkeyErrors": {
-        "refused": "The passkey wasn't confirmed: the prompt was closed, the passkey was deleted, or the password manager doesn't provide a PRF key. Try again or choose another password manager.",
-        "unavailable": "This password manager doesn't support PRF, so it can't protect your data. Choose another password manager.",
+        "refused": "The passkey wasn't confirmed. Try again. If it still doesn't work, choose another password manager, such as Google's.",
+        "unavailable": "This password manager can't protect app data yet. Choose another one, such as Google's.",
         "wrongKey": "This passkey doesn't match the data on this device.",
         "unknown": "Couldn't reach the passkey. Try again."
       },

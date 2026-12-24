@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { BACKUP_FORMAT, parseBackupData, summarizeSpace, type BackupData, type BackupSpace } from "./format";
 import { createBackupFile, inspectBackupFile, openBackupFile, toBase64 } from "./file";
-import { toBackupSpace, uniqueSpaceName } from "./service";
+import { toBackupSpace, withoutTrash } from "./content";
+import { uniqueSpaceName } from "./service";
 
 const space = (overrides: Partial<BackupSpace> = {}): BackupSpace => ({
   name: "Дом",
@@ -151,6 +152,45 @@ describe("toBackupSpace", () => {
     expect(result.lists.map((l) => l.ref)).toEqual(["a", "b"]);
     expect(result.items.map((i) => i.ref)).toEqual(["p"]);
     expect(result.memberships).toEqual([]);
+    expect(parseBackupData({ spaces: [result] }).ok).toBe(true);
+  });
+
+  it("без корзины остаётся только видимое", () => {
+    const trashedAt = "2026-12-05";
+    const list = { note: null, noteRev: null, trashedAt: null, createdAt: "2026-12-01" };
+    const item = {
+      parentId: null, status: "NOT_STARTED" as const, statusText: null, note: null, noteRev: null, position: "a0", trashedAt: null,
+    };
+    const result = toBackupSpace(
+      { name: "Дом", isDefault: false, trashedAt: null },
+      withoutTrash({
+        lists: [
+          { ...list, id: "live", title: "Живой" },
+          { ...list, id: "dead", title: "Удалённый", trashedAt },
+        ],
+        items: [
+          { ...item, id: "p", listId: "live", name: "Пункт" },
+          // Список подпункта отстал после переноса родителя, но он виден.
+          { ...item, id: "c", listId: "dead", parentId: "p", name: "Подпункт" },
+          { ...item, id: "t", listId: "live", name: "В корзине", trashedAt },
+          { ...item, id: "tc", listId: "live", parentId: "t", name: "Подпункт удалённого" },
+          { ...item, id: "d", listId: "dead", name: "В удалённом списке" },
+        ],
+        groups: [
+          { id: "g", name: "Группа", position: "a0", trashedAt: null },
+          { id: "gt", name: "Удалённая", position: "a1", trashedAt },
+        ],
+        memberships: [
+          { id: "1", groupId: "g", listId: "live", position: "a0" },
+          { id: "2", groupId: "gt", listId: "live", position: "a0" },
+          { id: "3", groupId: "g", listId: "dead", position: "a1" },
+        ],
+      }),
+    );
+    expect(result.lists.map((l) => l.ref)).toEqual(["live"]);
+    expect(result.items.map((i) => [i.ref, i.listRef])).toEqual([["p", "live"], ["c", "live"]]);
+    expect(result.groups.map((g) => g.ref)).toEqual(["g"]);
+    expect(result.memberships).toEqual([{ groupRef: "g", listRef: "live", position: "a0" }]);
     expect(parseBackupData({ spaces: [result] }).ok).toBe(true);
   });
 });
