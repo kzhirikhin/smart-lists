@@ -2,7 +2,25 @@
 
 > Живой снимок устойчивых знаний о проекте. Перед работой сверяй его с кодом и обновляй после существенных изменений.
 
-**Последнее обновление:** 2026-11-11 (обновления OIDC, fast-uri, dotenv и Motion в PR #266; production прежний)
+**Последнее обновление:** 2026-12-23 (local-first: «Очистить корзину»)
+
+FastAPI OpenTelemetry API 1.45.1 выложен signed source 5b6eb992 через exact
+promotion 43188890883. Serving — insights-api-00071-2kt, child 7faf8be3…9c581d7c,
+parent 73784498…c087bba. Прежний deploy блокировался FIPS-only Python CVE;
+после candidate-пробы и явного разрешения владельца PR #107 принял один
+exact FIPS VEX для child/python 3.14.10/CVE-2026-119170. Waiver нет, обычный
+deploy gate не ослаблен; другие images/CVE не покрываются. A116/A117 описывают
+подпись/SBOM/FIPS/fresh scan/runtime/baseline и семидневный promotion record.
+Независимый serving scan 43189371657: provenance/evidence/runtime guard PASS,
+Critical=0, блокирующих High=0, advisory High=59, VEX=1. Selected overrides нет,
+FIPS=0/fips.so=0 в копии exact serving image; это не live-память. Drift снова
+блокирует recurring scan. [Review](docs/fips-review-2026-11-12.md).
+Реальный AI-ответ через UI после rollout не проверен.
+
+minimatch 10.2.6 остаётся открытым: [разбор](docs/minimatch-review-2026-11-12.md)
+не нашёл эксплуатации через текущий HTTP/src/ESLint путь. A114 проверяет
+текущие config/lock/ограниченные matcher-пробы; это не все JS-вызовы или
+Vercel bundle. Совместимого upstream-фикса нет; override мажора 11 не добавлен.
 
 Serving image-scan FastAPI `41816747488` от 2026-11-04 заблокирован новой
 Critical Python 3.14.9 (CVE-2026-115557, eMudhra intermediate CA distrust)
@@ -179,28 +197,130 @@ Presigned GET для text/plain объявляет `charset=utf-8` через
 исполнение контроля; перенесённые строки явно не перепроверены, live-настройки
 unknown до новой проверки. Подробности — `docs/threat-model/audit-2026-10-14.md`.
 
-## Обновления зависимостей в PR #266 (2026-11-11)
+## Переход на local-first (план принят 2026-12-09)
+
+Владелец принял [план](docs/local-first-plan.md) перевода Smart Lists на
+local-first; ход работ — в [трекере](docs/local-first-progress.md). Целевая
+архитектура: статическое PWA (Vite + React, `use-intl`) на Vercel, данные на
+устройстве в Evolu (зашифрованная SQLite в OPFS, ключи из 24-словной фразы,
+у пространства свой владелец), синхронизация выбранных пространств через свой
+закрытый relay со сквозным шифрованием. Аккаунтов, совместного доступа и AI в
+первой версии нет. Новое приложение растёт в отдельной папке этого
+репозитория; production не меняется до переключения (этап 9), кроме кнопки
+экспорта на этапе 6. Облачная часть (Next.js-сервер, Auth.js, Prisma/Neon,
+Pusher, S3, FastAPI/Vertex AI) удаляется только после переноса данных и по
+отдельному подтверждению каждого необратимого шага. Решения прошлой попытки
+(Codex, код не сохранился) не считаются принятыми. Всё описанное ниже в этом
+файле — по-прежнему текущее состояние.
+
+Каркас (этап 1) лежит в `local-first/`: Vite 8, React 19, TypeScript 6
+strict, Tailwind 4, `use-intl` с общими `messages/*.json` (ключи `LocalFirst.*`),
+ESLint 10. Свой `package.json` и lock (собирается в `node:24` с
+`--before` на семь дней назад), Node >= 24.20. Язык и тема — настройки
+устройства в localStorage, не часть адреса; `public/theme-init.js` применяет
+тему до отрисовки и дублирует правило `src/theme.ts`. Заголовки и CSP с
+Trusted Types — в `local-first/vercel.json`, `vite preview` отдаёт те же, и E2E
+идёт под ними. Команды в папке: `npm ci --ignore-scripts`, `npm run lint`,
+`typecheck`, `test`, `test:e2e`. Корневые tsconfig и ESLint папку исключают.
+Типы Evolu 8.30 проверены на TypeScript 6.0.3: работают при `skipLibCheck`.
+
+Слой данных (этап 2, без интерфейса) — `local-first/src/data/`: схема Evolu
+(`schema.ts`), открытие базы InstantStart без синхронизации (`database.ts`),
+операции бывшего `ListsApi` с теми же кодами ошибок (`store.ts`), чистые правила
+(`rules.ts`) и дробные ключи порядка (`order.ts`). Реестр пространств — у
+AppOwner; содержимое пространства — у ShardOwner, выведенного из фразы по
+случайному `shardKey`; основное пространство без строки, id детерминирован.
+Удаление — в корзину (`trashedAt`) на 30 дней, затем `isDeleted`; содержимое
+удалённого контейнера в корзине вместе с ним производно, без отметок. Статус
+родителя выводится при чтении. Заметка хранит `noteRev`/`noteBaseRev`: вместо
+числовой версии ожидаемая ревизия, проигравшая при синхронизации версия
+определяется по истории Evolu. Тесты слоя — E2E `e2e/storage.e2e.ts` через
+страницу `e2e.html`, которая собирается только `vite build --mode e2e`.
+Политика Trusted Types `default` (`src/trusted-types.ts`) пропускает только
+воркеры Evolu.
+
+Интерфейс (этап 3) — копии компонентов облачной версии в
+`local-first/src/components/` и `src/lib/` (алиас `@/` указывает на
+`local-first/src`): `next-intl` заменён на `use-intl`, `react-hot-toast` — на
+`src/lib/toast.ts`, без совместного доступа, вложений и AI; `ListsApi`
+реализует `src/data/lists-api.ts`, а свежие данные приносит `useSpaceView`
+(подписка на запросы Evolu, отложенная на время перетаскивания) — замена
+`router.refresh()` по Pusher. Дублирование с корневым `src/` временное: облачная
+часть удаляется на этапе 9. Временных строк и карточек нет: локальное хранилище отвечает быстро, а подмена временного настоящим давала двойное появление. Новое содержимое проявляется CSS-анимациями из `index.css` (`row-enter`, `card-enter`, `content-enter`), классы ставит `src/lib/appearing.ts` только появившемуся после первого показа; `prefers-reduced-motion` их отключает. Настройки вида (группа, свёрнутое, вкладка, панель) читаются из localStorage в первом рендере, а не эффектом: эффект после показа перестраивал карточки при каждой смене пространства. Смена пространства не показывает заглушку: старое содержимое уходит (`content-leave`, 150 мс), пока новое читается, затем новое проявляется. Новый список сдвигает соседей по колонкам — их переезд оформлен FLIP через Web Animations (`src/lib/flip.ts`, CSP это разрешает); выключен во время перетаскивания и 0,5 с после него, старая копия перескочившей карточки сразу прячется. Под CSP нельзя ничего, что вставляет `<style>`
+(`popLayout`, goober) — см. `src/csp-guards.test.ts`. Корзина пространства —
+маршрут `/s/<id>/trash` (`src/components/trash/TrashScreen.tsx`): списки, записи
+и группы этого пространства и удалённые пространства устройства; открывается из
+меню настроек; строку можно только вернуть, стирается корзина целиком (см.
+«Очистить корзину» ниже).
+История заметки открывается из режима чтения заметки; возврат версии — новая
+правка поверх текущей. Офлайн и PWA (этап 4) — `local-first/src/pwa/`: свой
+service worker `sw.ts` собирается плагином из `vite.config.ts` в `/sw.js` со
+списком всех файлов сборки и версией-хешем (без Workbox; плагин падает, если
+`sw.js` импортирует чанки приложения, поэтому `update.ts` не импортирует
+`precache.ts`). Маршруты приложения без сети получают `index.html` из кэша.
+Новая версия ждёт кнопки «Обновить» (`UpdateBanner`), после неё
+перезагружаются все вкладки; в dev SW не регистрируется. Manifest и иконки — в
+`public/`, ссылка на manifest с `crossorigin="use-credentials"` из-за входа
+Vercel на Preview. Пункт установки — в меню настроек (`AppSettings`);
+`persist()` повторяется при каждом запуске, пока браузер не согласится, и после
+`appinstalled`, а об отказе предупреждает окно «Защита данных». E2E `e2e/pwa.e2e.ts` имитирует новый деплой cookie `e2e-next-deploy`,
+которую понимает только preview с `SMART_LISTS_E2E=1`. Резервная копия (этап 5) —
+`local-first/src/backup/`: `format.ts` (данные копии и их проверка, связи по
+`ref`, без id базы), `file.ts` (обёртка, Argon2id + XChaCha20-Poly1305 из
+`@noble`, пароль от 10 символов), `service.ts` (сбор со всех пространств и
+импорт в новые пространства; недописанное пространство стирается); методы
+`backupRows`/`importContent` в `store.ts`. Диалоги — `components/backup/`, пункты в
+меню настроек. Порядок списков держится на времени создания строки, поэтому
+импорт пишет списки по одному. Фраза и passkey (этап 5) —
+`src/data/database.ts` (режим входа Evolu фиксирован на имя приложения, поэтому
+включение passkey — перенос секретов владельцев в другую базу устройства и
+удаление каталога OPFS базы InstantStart, имя которого повторяет правило Evolu
+в `device-directory.ts`; отключение и восстановление по фразе — там же),
+`src/data/session.ts` (состояние вкладки: открытие, экран «Разблокировать»,
+замена базы; другие вкладки перезагружаются через BroadcastChannel),
+`src/security/phrase.ts` и `components/security/`: в меню настроек один пункт
+«Защита данных», его окно ведёт к passkey, фразе и восстановлению, отмена шага
+возвращает к пунктам. WebAuthn не
+принимает IP как домен: E2E с виртуальным аутентификатором (`e2e/security.e2e.ts`)
+открывает приложение на `localhost`. «Очистить корзину» (этап 5) — `emptyTrash` в
+`store.ts`: видимое содержимое переписывается новому владельцу с прежними id, в строке
+пространства меняется `shardKey` (у основного строка реестра появляется только
+тогда), прежний владелец стирается вместе с
+корзиной и историей заметок; отдельной «очистки истории» нет намеренно. Служебная удалённая строка реестра хранит
+ключ того, кого надо стереть, поэтому сбой дочищает `purgeExpired` при запуске;
+обе операции идут под общим Web Lock. Тест
+`src/declared-imports.test.ts` требует, чтобы каждый импортируемый пакет был в
+`local-first/package.json`: иначе Node молча нашёл бы его в корневом
+`node_modules`. Пространство в адресе `/s/<id>` (свой роутер `src/router.ts`, `vercel.json` отдаёт `index.html` на любой путь); адрес без пространства или с неизвестным id ведёт в последнее открытое (`lastSpaceId` в localStorage), иначе в основное. E2E интерфейса — `e2e/lists.e2e.ts` и `e2e/spaces.e2e.ts`; перезагружают страницу только после `data-saving="false"` на `local-home` (счётчик незавершённых операций в `lists-api.ts`): интерфейс оптимистичен, и ранняя перезагрузка обрывает запись.
+
+## Выпуск зависимостей (2026-11-11)
 
 [План и ограничения](docs/dependency-updates-2026-11.md): OIDC 4.0.6 и AWS
 provider 3.3.18 устраняют вложенный Zod 4.1.11; все копии используют 4.6.7.
 Override fast-uri@3 поднят до 3.1.9. dotenv 18.0.9 и Motion 14.9.0 закреплены
-точно; все девять изменённых записей пакетов выдержаны семь дней, integrity
-сверена с npm registry. Lock собран в Linux без install-хуков.
+точно; все девять изменённых lock-записей выдержаны семь дней, integrity
+сверена с registry. Lock собран и установлен в Linux без install-хуков.
 Локальный npm audit: Critical=0, High=0, Moderate=8 — одна advisory minimatch
-в цепочке typescript-eslint, а не восемь независимых уязвимостей. Совместимый
-upstream по-прежнему требует @10; принудительного override на @11 нет.
-В просмотренном вызове SDK используется только dot:true, без условия
-optimizationLevel>=2 из advisory. Это ограниченный review, не гарантия полноты.
-OIDC 4 добавляет чтение файла токена из VERCEL_OIDC_TOKEN_FILE; приложение
-не задаёт этот путь по пользовательскому вводу. Проверки SDK используют
-фиктивные токены, не доказывают настоящий WIF. Владелец 2026-11-11
-подтвердил на Preview S3 upload/open/download/delete; AI WIF и production
-нового набора пока не подтверждены. Lint/typecheck, 840 unit, 586 security,
-335 integration с runtime-ролью, локальный backup/restore и 146 E2E на новой
-production-сборке прошли. Изменения отправлены в черновой PR #266; Preview
-защищён Vercel SSO. Браузерные инструменты сессии завершаются до запуска
-(CreateProcessWithLogonW 267); S3 проверил владелец, AI ещё не проверен; production
-не изменён. Результаты и ограничения — в плане.
+в цепочке typescript-eslint. Совместимый upstream требует @10; override на @11
+не введён. Просмотренный вызов dot:true не задаёт optimizationLevel>=2 из
+advisory; это ограниченный review, не VEX. OIDC 4 добавляет файл токена из
+VERCEL_OIDC_TOKEN_FILE, путь не приходит из пользовательского ввода.
+Локально прошли lint/typecheck, 840 unit, 586 security, 335 integration с
+runtime-ролью, backup/restore и 146 E2E на новой production-сборке; prisma
+generate с пустым DIRECT_URL работает. PR CI 42971870806 и CodeQL успешны.
+ZAP 42971870748 completed: 22/22, 545 запросов, pending=0, High=0,
+new=0/changed=0, 30 групп uncompared; это не полнота анализа приложения.
+
+PR #266 слит в main@b8c9da01f18a19fdd565a3aca88d2cb365398639.
+[Main CI 42973000713](https://github.com/kzhirikhin/smart-lists/actions/runs/42973000713)
+и Production database migration прошли; GitHub status Vercel — success для
+[deployment 7Q18qJjs6RyLkTKhsgt5NiYvyS1k](https://vercel.com/kirills-projects-ed9814e1/smart-lists/7Q18qJjs6RyLkTKhsgt5NiYvyS1k)
+того же SHA. Анонимный GET /en и редирект / → /en дали 200.
+[Sync Preview Proxy 42973587020](https://github.com/kzhirikhin/smart-lists/actions/runs/42973587020)
+завершился успешно. Владелец 2026-11-11 подтвердил на Preview загрузку,
+открытие/скачивание и удаление вложения, затем настоящий AI-инсайт в production.
+Это ручное подтверждение общих UI-потоков; IAM/STS независимо не проверялись,
+полнота сценариев S3/AI, live OAuth и Pusher не подтверждены.
 
 ## Релиз описания состояния (2026-11-09)
 
@@ -1876,8 +1996,16 @@ variables выглядит уборкой и не вызывает ни одно
 
 ## Важные решения
 
+- 2026-12-24: закрыты critical/high из `npm audit` корневого проекта. Vite
+  (dev, через Vitest) — 8.4.0, та же версия, что в `local-first`; cross-spawn —
+  7.1.2 (уязвимости только под Windows: ESLint, Prisma CLI и `@vercel/oidc`
+  через execa); semver — 6.3.2 и 7.8.6. `mysql2` и `effect` внутри CLI Prisma
+  закреплены точной версией, исправленного `prisma` 7 нет, поэтому overrides
+  `"mysql2@3": "3.25.0"` и `"effect@3": "3.22.4"`; снять их при обновлении
+  Prisma. Все версии старше семи дней. Осталось восемь moderate — `minimatch`
+  внутри `typescript-eslint`.
 - 2026-09-02: `mysql2` внутри CLI Prisma поднят через `overrides`
-  (`"mysql2@3": "3.24.2"`), потому что `prisma` и `@prisma/config` пинят его
+  (`"mysql2@3": "3.24.2"`, с 2026-12-24 — 3.25.0), потому что `prisma` и `@prisma/config` пинят его
   точной 3.15.3 и Dependabot сам этот пин не сдвинет. Взята 3.24.2, а не
   вышедшая в тот же день 3.24.3: уязвимость GHSA-3f6p-5ww8-9rcr закрыта ещё в
   3.22.0, поэтому семидневная выдержка важнее свежести. Побочно из дерева ушли

@@ -1,6 +1,6 @@
 # Threat Model — Smart Lists
 
-**Актуальная сводка: 2026-11-11 (feature-ветка зависимостей; production rollout не выполнен).** STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
+**Актуальная сводка: 2026-12-10 (FastAPI Python 3.14.11 выложен, serving scan PASS; FIPS VEX/promotion/probes удалены).** Предыдущая: 2026-11-12 (OpenTelemetry выложен; exact FIPS VEX и serving scan проверены). STRIDE по потокам/границам, LINDDUN для AI. Дополнения 2026-10-22 — подготовка backup (A108), устранение Critical certifi FastAPI (A109) и разбор advisory High (A66/A100); приёмка ручного ZAP workflow — 2026-10-18; аудит остальных разделов — 2026-10-14. Полной новой проверки приложения и живой инфраструктуры не проводилось.
 
 **Image-scan 2026-11-04 / production-исправление 2026-11-05 (A110).**
 [Run 41816747488](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/41816747488)
@@ -33,6 +33,226 @@ serving child
 после выкладки. Это общая ручная проверка, не полный набор AI-сценариев.
 Подробный review: FastAPI `security/reviews/2026-11-05-image-scan.md`.
 
+## Планируемый переход на local-first (2026-12-09, не реализован)
+
+Владелец принял [план](docs/local-first-plan.md): данные переедут на
+устройство (Evolu, E2EE), облачная часть будет удалена после переноса.
+Этап 0 меняет только документацию: код, границы TB1–TB12/TZ1–TZ5, активы,
+реестр допущений и риски не меняются, всё ниже остаётся текущим состоянием.
+Целевые границы (подмена отдаваемого кода приложения, XSS рядом с
+расшифрованными данными, копия профиля браузера, relay и метаданные, файл
+экспорта, фраза восстановления, цепочка поставок Evolu) разобраны в разделе
+«Безопасность» плана. В модель угроз они входят по мере реализации: каждый
+этап, вводящий новую границу или сервис, — триггер полного пересмотра по
+`risks.md`; строки облачной части закрываются только на этапе удаления облака.
+
+Этап 1 (2026-12-10) добавил в `local-first/` пустую оболочку нового
+приложения без пользовательских данных и сетевых обращений. Новое: отдельное
+дерево npm-зависимостей (свой lock, установка с `--ignore-scripts` в CI и на
+Vercel — A51, своя запись Dependabot с выдержкой), job `local-first` в CI без
+секретов и прав записи, обязательная для `gate`, и строгая CSP с Trusted Types
+(A118). Отдельный проект Vercel создаёт владелец; до его проверки live-заголовки
+unknown. Старое приложение, его границы и production не меняются.
+
+Этап 2 (2026-12-10) добавил слой данных без интерфейса: Evolu
+(`@evolu/common` 8.30.0, `@evolu/web` 3.9.1 и их зависимости — SQLite wasm,
+kysely, `@noble/*`, `@scure/bip39`; точные версии, lock с выдержкой; независимого
+аудита Evolu нет). Данные лежат в OPFS браузера в зашифрованной SQLite, но вход
+InstantStart: ключ устройства не защищён, и копия профиля браузера читается —
+это принятое до этапа 5 (passkey) состояние тестового адреса без реальных
+данных. Сети нет: `transports: []`, `connect-src 'self'`, E2E проверяет отсутствие
+чужих запросов. CSP расширена ровно на нужное SQLite: `'wasm-unsafe-eval'`,
+`worker-src 'self'`, `connect-src 'self'` и политика Trusted Types `default`,
+пропускающая только адреса воркеров Evolu своей сборки (A118). Изоляция
+пространств держится на разделении строк по владельцу Evolu (A119); тестовая
+страница с доступом к хранилищу собирается только в режиме `e2e` (A120). Новой
+сетевой границы и внешнего сервиса нет, поэтому полный пересмотр по `risks.md`
+не запускается; он нужен на этапе 7 (relay).
+
+Этап 3, первая часть (2026-12-11), подключила интерфейс облачной версии к
+локальному хранилищу: списки, записи, подпункты, статусы, заметки, порядок и
+группы. Новые зависимости интерфейса — `@dnd-kit/*`, `framer-motion`,
+`lucide-react` (те же версии, что в корневом приложении; lock с выдержкой).
+`react-hot-toast` заменён своими уведомлениями, а режим `popLayout` анимаций
+убран: оба вставляют в документ `<style>`, что запрещает `style-src 'self'`;
+запрет закреплён тестом `csp-guards.test.ts`, нарушение ловят и E2E интерфейса
+(A118). Пользовательский текст по-прежнему выводится только как текст;
+Markdown-рендер ушёл вместе с AI-блоком. В localStorage интерфейс держит только
+идентификаторы (свёрнутые списки и записи, активная группа) и настройки вида, без
+содержимого. Новой границы доверия и сетевых обращений нет.
+Вторая часть (2026-12-11) добавила пространства в адрес (`/s/<id>`) и их
+управление. id пространства в адресе и в истории браузера ничего не открывает:
+владелец данных выводится из фразы и случайного `shardKey`, которого в адресе
+нет (A119); неизвестный id ведёт в основное пространство. Удаление пространства
+— в корзину на 30 дней, окончательное стирание прежнее (`deleteOwner`).
+Третья часть (2026-12-12) добавила экран корзины (`/s/<id>/trash`) и историю
+заметок. Автоочистка через 30 дней только помечает строки удалёнными: прежние
+значения остаются в истории Evolu на устройстве до «Очистить корзину» (этап 5) —
+это свойство модели данных, а не новый риск. Пространство «навсегда» стирается `deleteOwner` вместе с историей
+(A119). История заметок читает `evolu_history` своего владельца; новой границы
+доверия и сетевых обращений нет.
+
+Этап 4 (2026-12-16) сделал приложение устанавливаемым и офлайновым: свой
+service worker `/sw.js` хранит в Cache Storage всю сборку и отдаёт её без сети.
+Новая граница — во времени, а не в сети: код, однажды попавший в кэш, живёт на
+устройстве и после исправления на хостинге, пока пользователь не нажмёт
+«Обновить». Это и защита (плохой деплой не приезжает молча), и риск (плохой
+деплой, однажды принятый, не уходит сам). Контроли (A121): новая версия только
+по кнопке, `sw.js` вне HTTP-кэша (`updateViaCache: "none"`, `no-cache`), кэш
+версии целиком сменяется при активации, SW отвечает только на GET своего
+origin и только файлами списка; регистрация — через ту же политику Trusted
+Types `default`, расширенную ровно на `/sw.js` (A118). Данные пользователя в
+Cache Storage не попадают. Запрос постоянного хранилища снижает риск потери
+единственной копии от автоочистки браузера, но не заменяет резервные копии
+(этап 5). Внешних сервисов и сетевых обращений не добавилось.
+
+Этап 5, первая часть (2026-12-18), добавила резервную копию в файл. Новый
+актив — файл копии вне приложения: в нём все данные устройства. По умолчанию
+он зашифрован отдельным паролем (Argon2id 64 МиБ × 3 + XChaCha20-Poly1305,
+`@noble` — те же реализации, что у Evolu, теперь объявлены прямыми
+зависимостями без новых пакетов в lock); заголовок связан с шифртекстом,
+поэтому подмена любого байта даёт отказ. Пароль не хранится; его стойкость —
+единственная защита украденного файла от перебора (минимум 10 символов,
+Argon2id замедляет перебор, но не спасает слабый пароль). Открытая копия —
+осознанный выбор с предупреждением: её читает и незаметно меняет любой, у
+кого она окажется. Импорт — новая граница доверия: файл недоверен целиком,
+проверяется до записи (формат, версия, типы и длины полей схемы, ссылки,
+лимиты, параметры KDF в пределах), импортирует только в новые пространства и
+не создаёт ничего, что нельзя создать вводом (A122). Сетевых обращений нет:
+файл создаётся и читается на устройстве.
+
+Этап 5, вторая часть (2026-12-18), добавила фразу восстановления и защиту
+passkey. Фраза (24 слова BIP-39, секрет владельца Evolu) показывается только по
+отдельной кнопке и проверяется по трём случайным словам; на устройстве
+хранится лишь отметка «проверена» с id владельца (A124). Passkey включается
+только после проверки фразы: ключ базы устройства (DeviceSecret) заворачивается
+ключом из WebAuthn PRF, и без passkey ни секреты владельцев, ни их данные не
+открыть даже из копии профиля. Сразу после включения база устройства
+InstantStart — та, где фраза лежала с публичным ключом, — удаляется целиком, и
+вкладка возвращается к работе только после этого; прерванный перенос
+повторяется при следующей разблокировке (A123). Граница: пока приложение
+разблокировано, данные доступны коду страницы (XSS — A118); пока passkey не
+включён, остаётся прежнее состояние InstantStart. Потерянный passkey лечится
+сбросом защиты и восстановлением по фразе; восстановление заменяет данные
+устройства данными фразы. Сетевых обращений нет: passkey и PRF — локальный
+WebAuthn браузера и менеджера паролей.
+
+Этап 5, третья часть (2026-12-23), добавила кнопку «Очистить корзину». Автоочистка
+через 30 дней только помечает строки: прежние значения остаются в истории Evolu.
+Отдельного «Удалить навсегда» у строк больше нет: оно обещало стереть, но лишь
+помечало. Кнопка стирает их на самом деле: удалённое в этом пространстве,
+прежние версии его заметок и все пространства из корзины. Evolu стирает данные
+только целиком у владельца, поэтому видимое содержимое переписывается новому
+владельцу, а прежний удаляется `deleteOwner` (A125). Не стираются прежние имена
+живого пространства (они в реестре, у AppOwner), ранее сохранённые файлы копий и
+физические остатки на диске: SQLite возвращает освобождённые страницы, но не
+затирает их. Новой границы доверия и сетевых обращений нет.
+
+## FastAPI Python 3.14.11 и glibc deb13u5 (2026-12-10, A110; A115–A117 сняты)
+
+Recurring scan exact serving child 7faf8be3…9c581d7c красный с
+[run 45616744042](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/45616744042)
+(2026-11-25; повторно 47016806417 и 48349720091): libc6/libc-bin
+2.41-12+deb13u4, CVE-2026-19499 и CVE-2026-5435 (High) получили fix
+deb13u5 и перестали быть advisory по A100. Это работа gate, а не новый
+gap контроля. Пересборка блокировалась CVE-2026-119170 (exact VEX не
+переносится), поэтому deploy 47064274910 с OpenTelemetry 1.45.3 тоже не
+выложен. FastAPI PR #113 поднял builder/runtime/CI до Python 3.14.11, где
+CVE-2026-119170 исправлена официально; базовый образ несёт glibc deb13u6.
+[Deploy 48471762083](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/48471762083):
+pre-deploy Grype PASS, insights-api-00072-bmx получает 100% трафика.
+[Serving scan 48472232335](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/48472232335)
+по child e425c82d…c2465: provenance/evidence и policy PASS, блокирующих 0,
+advisory High=57, VEX/waiver=0 (M на дату проверки).
+
+Затем удалены exact VEX 7faf8be3…, ручной promote-reviewed-otel.yml с record,
+metadata-only FIPS guard в recurring scan и opt-in job fips_probe со скриптами
+и тестами. Это сужает поверхность: у deploy остаётся один путь в Cloud Run
+(обычный build gate, TB12), а scanner больше не исполняет exact image в
+Docker sandbox (TB11). A115–A117 сняты; новые границы, активы, IAM и состав
+данных не появились.
+
+## OpenTelemetry rollout и exact FIPS VEX (2026-11-12, A113/A115–A117; история)
+
+> Исторический раздел: promotion, VEX, guard и probes удалены 2026-12-10 (см. выше).
+
+OpenTelemetry API 1.45.1 из FastAPI PR #102/source 5b6eb992 опубликован
+через [promotion 43188890883](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/43188890883).
+Serving insights-api-00071-2kt указывает на child 7faf8be3…9c581d7c,
+связанный с parent 73784498…c087bba. Первоначальный deploy блокировался
+CVE-2026-119170 в Python 3.14.10, применимой только при OpenSSL FIPS;
+официальный fixed-in 3.14.11 на дату review ещё не опубликован.
+
+Владелец явно разрешил диагностику, exact допуск и rollout. Candidate job
+43185846747 повторно проверила Sigstore/source/claims до исполнения,
+единственный linux/amd64 child, OpenTelemetry 1.45.1 и FIPS=0/fips.so=0.
+Selected runtime overrides отсутствуют как у serving revisions, так и у service
+template. PR #107 принял один CycloneDX not_affected/requires_configuration
+для этого child/python 3.14.10/CVE. VEX не переносится на parent/другой image;
+waiver нет, другие CVE не подавляются. Подробности и границы:
+[review](docs/fips-review-2026-11-12.md).
+
+Manual-only promotion (PR #106/#108): main + production Environment, tests,
+существующая deployer identity; fixed parent/source/child/baseline и review
+record <=7 дней с совпадающими VEX metadata. Перед mutation повторяются
+подпись/claims, FIPS/пакеты, exact SBOM attachment, fresh full Grype и selected
+runtime/time guards. Разрешён ровно один этот VEX, ноль waiver/иных блокеров;
+после deploy проверяется serving digest. Обычный push-deploy gate неизменён.
+Это дополнительный разрешённый путь записи control plane, не новый IAM grant.
+
+Независимый [serving scan 43189371657](https://github.com/kzhirikhin/smart-lists-fastapi-service/actions/runs/43189371657)
+подтвердил provenance/evidence, metadata-only FIPS runtime guard и policy PASS:
+raw Critical=0/High=60, VEX=1, waiver=0, блокирующих Critical=0/High=0,
+advisory High=59. Exact serving FIPS-проба: mode=0, fips.so=0, selected overrides
+нет. Recurring VEX при drift/ошибке блокируется до evaluator.
+
+Штатный offline evidence не исполняет image. Opt-in FIPS/candidate probes
+исполняют cold Python в копии exact image без host env/credentials/mounts/network,
+read-only FS, UID 10001, cap-drop/no-new-privileges, CPU/memory/pid/time limits.
+Artifact не публикует значения runtime env. Docker/runner/main остаются
+доверенными; cold probe не live-память и не все поздние provider paths, а guards
+не атомарны относительно внешнего изменения control plane. Новых runtime
+сервисов, IAM grants, секретов или AI-данных нет. TB11/TB12 уточнены ниже.
+420 pytest без сети/pip check и YAML parse четырёх workflow прошли; plaintext
+run guard фиксирует известную форму, не весь синтаксис Actions. Реальный
+production AI-ответ после rollout не проверялся.
+
+## Достижимость minimatch (2026-11-12, A114)
+
+[Разбор](docs/minimatch-review-2026-11-12.md): vulnerable 10.2.6 в dev-цепочке
+TypeScript ESLint; в просмотренном вызове trusted allowDefaultProject и
+{dot:true}, optimizationLevel по умолчанию 1. Эффективный ESLint config для
+всех текущих src TS/TSX не включает project service/project. Ограниченная
+положительная проба включает опасные фазы только при уровне 2. В чистой Linux
+prod-only установке по lock minimatch/typescript-estree отсутствуют. Путь
+HTTP → этот matcher не найден. Это T* + ограниченный R, не полнота всех
+JS-вызовов, будущих config/env и Vercel bundle. Alert/риск не закрываются;
+меняются только evidence/триггеры пересмотра. Override мажора не добавлен.
+Lint/typecheck, 843 unit и 589 static security прошли.
+
+## OpenTelemetry API: исправление DoS (2026-11-12, опубликовано)
+
+FastAPI закрепляет `opentelemetry-api==1.45.1` в `.in` и обоих Linux hash-lock.
+GHSA-xcq7-p3pf-p88h / CVE-2026-114603 закрывается линейным разбором tracestate
+и пределом длины. Затронуты доступность TB4 и цепочка поставок; новых границ,
+активов, секретов, IAM-прав или передаваемых данных нет. Пять telemetry-флагов
+остаются выключенными (A102), tracing/exporters не включаются. Тесты
+TestOpenTelemetrySecurity закрепляют версию установленного пакета и всех pins,
+отбрасывание oversized-заголовка и сохранение корректного короткого заголовка.
+Это не доказательство всех OTel-путей. Версия serving-образа связана с candidate
+через immutable digest и отдельно проверенный rollout выше.
+331 pytest без сети и pip check прошли в чистом Python 3.14.10/Linux.
+Регрессионные проверки установленной версии и отказа до парсера ожидаемо
+падают с wheel 1.45.0; lock-контракт остаётся зелёным. Production Docker build
+и smoke старта/health=200 прошли без внешней сети и настоящих credentials.
+
+Повторная проверка npm 2026-11-12: Critical=0, High=0, Moderate=7; production
+npm audit — 0 находок. Единственная исходная npm advisory — minimatch 10.2.6.
+Последний стабильный typescript-estree 8.72.2 всё ещё требует minimatch ^10.2.2;
+в ветке 10 исправления нет. Прежний отказ от override мажора 10 на 11 сохранён,
+риск в risks.md остаётся открытым. 59 неисправимых High serving-образа по scan
+43006882362 от 2026-11-11 остаются advisory по A100; этот фикс их не закрывает.
+
 ## Security-обновление Next.js (2026-11-09, A52/A58)
 
 Next.js и `eslint-config-next` обновлены с 16.4.0 до 16.4.5:
@@ -64,7 +284,20 @@ PR #260, `main@590a031a3cbf0b606bf431e4b91d9b88dc391484`,
 тестовыми БД. Live OAuth/Pusher/S3/AI не проверялись; тестовые сессии и
 фиктивные сервисные credentials не подтверждают внешние интеграции.
 
-## Локальные зависимости (2026-11-11, A112)
+## Уязвимости инструментов (2026-12-24, A112)
+
+`npm audit` сообщал две critical (Vite, cross-spawn) и high (cross-spawn,
+`mysql2`, `effect`). Vite и `mysql2`/`effect` из CLI Prisma — инструменты
+разработки. cross-spawn входит и в граф `@vercel/oidc` (через execa), но его
+три advisory касаются только Windows: под угрозой была рабочая машина, не
+функции Vercel на Linux. Подняты до 8.4.0, 7.1.2, 3.25.0 и 3.22.4; все версии
+старше семи дней, install-хуков нет. Новых активов, прав, границ доверия,
+credentials и внешних сервисов нет. После обновления Critical=0, High=0,
+Moderate=8 — `minimatch` в `typescript-eslint` (A114, `risks.md`). Подписи
+пакетов (`npm audit signatures`) в этой среде проверить не удалось: адрес
+Sigstore закрыт; integrity в lock сверяет `npm ci`.
+
+## Выпуск зависимостей (2026-11-11, A112)
 
 OIDC 4.0.6 + AWS provider 3.3.18 сводят обе цепочки к cli-config 0.3.6 и
 Zod 4.6.7, устраняя GHSA-mrhx-c7xc-m3w5 во вложенных копиях. Основная
@@ -94,13 +327,30 @@ SDK перечитывает файл при ротации. Это провер
 не находят новые CVE и не контролируют deployed-версию. План/проверки:
 [обновления](docs/dependency-updates-2026-11.md). Владелец 2026-11-11
 подтвердил на Preview S3 upload/open/download/delete; это ручное сообщение
-о UI-потоке, не независимая IAM/STS-проверка агентом. AI WIF и production
-rollout нового набора пока не подтверждены. A52 без нового исключения,
+о UI-потоке, не независимая IAM/STS-проверка агентом. AI-инсайт после production rollout также подтверждён владельцем 2026-11-11. A52 без нового исключения,
 A58 и прежние статусы других угроз не пересматриваются.
 Итоговые локальные проверки: lint/typecheck, 840 unit, 586 static security,
 335 integration под ограниченной runtime-ролью, backup/restore gate и 146 E2E
 на новой production-сборке прошли; снимки 320px/light и 1280px/dark просмотрены.
-Prisma generate с пустым DIRECT_URL прошёл. Это не live S3/AI/OAuth/Pusher.
+Prisma generate с пустым DIRECT_URL прошёл. Локальные проверки не доказывают
+live S3/AI/OAuth/Pusher.
+
+PR #266 слит в main@b8c9da01f18a19fdd565a3aca88d2cb365398639.
+[Main CI 42973000713](https://github.com/kzhirikhin/smart-lists/actions/runs/42973000713)
+и Production database migration прошли; GitHub status Vercel — success для
+[deployment 7Q18qJjs6RyLkTKhsgt5NiYvyS1k](https://vercel.com/kirills-projects-ed9814e1/smart-lists/7Q18qJjs6RyLkTKhsgt5NiYvyS1k)
+того же SHA. Анонимный GET /en и редирект / → /en дали 200.
+[Sync Preview Proxy 42973587020](https://github.com/kzhirikhin/smart-lists/actions/runs/42973587020)
+завершился успешно. Владелец 2026-11-11 подтвердил на Preview загрузку,
+открытие/скачивание и удаление вложения, затем настоящий AI-инсайт в production.
+Это ручное подтверждение общих UI-потоков; IAM/STS независимо не проверялись,
+полнота сценариев S3/AI, live OAuth и Pusher не подтверждены.
+
+PR CI 42971870806 и CodeQL успешны. ZAP 42971870748 completed проверил
+merge-result d2c5d19e (родители: исходный main и финальный head PR): 22/22,
+545 запросов, pending=0, High=0, new=0/changed=0, known=36, uncompared=30.
+Политика/baseline из default branch, dirty=false. Неполная CSP остаётся
+confirmed; несравнённые группы не объявляются безопасными.
 
 ## Подпись состояния пункта (2026-11-09, A111)
 
@@ -345,6 +595,7 @@ flowchart LR
     G -->|TB8: backup OIDC| K[S3 backups]
     G -->|TB11/TB12: image / provenance / SBOM| A[Artifact Registry]
     A -->|exact digest deploy| F
+    G -->|TB12: build deploy| F
     G -->|TB9: проверенный SHA| Q[Vercel Preview]
     PB[Chromium / local pilot] -->|TZ1: synthetic Session| Z[ZAP / internal network]
     Z --> LN[Next production build / local]
@@ -373,8 +624,8 @@ flowchart LR
 | TB8 | backup workflow → S3 | OIDC/ограниченная роль; клиент PGDG по HTTPS с отдельным signed-by (A108). External trust/bucket policy unknown |
 | TB9 | main CI → preview → Vercel | защищённый workflow синхронизирует проверенный SHA; branch/rulesets unknown |
 | TB10 | workflow → Neon enforcement | target guards, Environment, catalog contract, locks, транзакционный apply; среды отдельно |
-| TB11 | scanner → metadata / Registry | traffic/tagged revisions, offline evidence; read-only IAM отдельная live-проверка |
-| TB12 | deploy → Registry → Cloud Run | exact digest/SBOM/attestation до защищённого deploy; ручной путь не запрещён Binary Authorization |
+| TB11 | scanner → metadata / Registry / sandbox | traffic/tagged revisions и offline evidence без исполнения image (cold probes/guard A115–A117 сняты 2026-12-10); read-only IAM — отдельная проверка |
+| TB12 | deploy → Registry → Cloud Run | обычный build gate (manual promotion A117 снят 2026-12-10); вне workflow ручная выкладка не запрещена Binary Authorization |
 | TZ1 | тестовый браузер → локальный ZAP → тестовое приложение | Отдельный Docker project/БД, internal network, localhost proxy/API без published ports; 22 выбранных сценария, не весь HTTP/API; A103 |
 | TZ2 | память ZAP → сборщик → локальные отчёты | Конечные словари признаков, строгая схема, лимиты размера, экранирование HTML/Markdown; raw headers/body/session DB/trace не экспортируются. Неизвестное несопоставимо, error запрещает детальный экспорт. A104 |
 | TZ3 | default branch / PR-runner → CI publisher → GitHub artifacts | Обычные blobs trusted checkout, без PR fallback; повторная схема и генерация отчёта, точный upload allowlist, stdlib error fallback. Независимый advisory workflow без боевых secrets/OIDC/write; runner/workflow-код доверен, произвольный PR host-код этим не sandboxed. PR completed/error/incomplete/skipped и trusted main после merge подтверждены 2026-10-17; A105 |

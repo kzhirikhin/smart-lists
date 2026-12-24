@@ -10,7 +10,7 @@
 
 | Приоритет | Пробел | Для закрытия |
 |---|---|---|
-| 2 | Остаточная npm advisory GHSA-g3hv-75wg-m249: minimatch 10.2.6 в typescript-eslint, восемь Moderate записей npm audit 2026-11-11; Critical=0/High=0 | Ждать совместимого обновления upstream, требующего minimatch >=11.0.1, либо отдельный review замены. В просмотренном вызове dot:true, без optimizationLevel>=2 из advisory; это ограниченный R, не полнота и не VEX. Override @10 -> @11 не принят. Вложенный Zod и fast-uri исправлены в локальном lock (A112); rollout и live S3/AI ещё не выполнены |
+| 2 | Остаточные npm advisory GHSA-g3hv-75wg-m249 и GHSA-c859-jr93-m5j4: minimatch 10.2.6 в typescript-eslint, восемь Moderate записей npm audit 2026-12-24; Critical=0/High=0. Вторая касается `minimatch.escape()`, которого установленный typescript-estree не вызывает (R) | Ждать совместимого обновления upstream, требующего minimatch >=11.0.1, либо отдельный review замены. Проверки A114 и [разбор minimatch](../minimatch-review-2026-11-12.md) не нашли достижимость через текущий src/ESLint: project service выключен, просмотренный вызов без optimizationLevel>=2, prod-only установка без пакета. Это T* + R с указанными границами, не blanket VEX. Override @10 -> @11 не принят. Вложенный Zod и fast-uri исправлены и опубликованы PR #266/main@b8c9da0; CI 42973000713, production migration и Vercel status success; владелец подтвердил Preview S3 и production AI (A112). Это не независимый IAM/STS-аудит |
 | 1 | A29/A74: неполный разбор exports, текст не исполнение auth/бюджета | AST/реальные exports, fail-closed неподдерживаемых форм, сценарии отказа/бюджета и альтернативного синтаксиса |
 | 1 | A56/A68: частичный network detector/file allowlist | Инвентарь клиентов/каждого call, aliases, SDK/ADC-пути, пробы нового call/формы |
 | 2 | A51/A71/A79: command/guard/имя без полной связи с исполнением | Уточнить shell/YAML-область, scripts и конкретных потребителей |
@@ -20,6 +20,20 @@
 | 3 | Retry/time-budget AI SDK A16 и containment после смены провайдера не оценены | Текущие SDK/timeout/retry/все адресаты, затем решение |
 
 ## Закрыто в проверенном serving-образе
+
+2026-11-12: rollout OpenTelemetry API 1.45.1 завершён exact promotion
+43188890883 после отдельного FIPS non-affected review PR #107. Serving
+insights-api-00071-2kt / child 7faf8be3…9c581d7c подтверждён независимым scan
+43189371657: provenance/evidence/runtime guard/policy PASS, Critical=0,
+блокирующих High=0, VEX=1/waiver=0, advisory High=59. Закрыт именно rollout gap,
+а не все Python CVE: conditional FIPS VEX оставался отдельным остатком.
+
+2026-12-10: условный FIPS VEX закрыт обновлением. FastAPI PR #113 перешёл на
+Python 3.14.11 (CVE-2026-119170 исправлена) и glibc deb13u6 (CVE-2026-19499/5435);
+deploy 48471762083 и serving scan 48472232335 по child e425c82d…c2465: policy PASS,
+блокирующих 0, VEX/waiver=0, advisory High=57. VEX, promotion и FIPS-пробы удалены.
+Реальный production AI-ответ после rollout не проверен.
+
 
 2026-11-05: CVE-2026-115557 и четыре High pyasn1 устранены обновлением
 Python до 3.14.10 и pyasn1 до 0.6.5 (FastAPI PR #96, A110). Deploy 41958660134

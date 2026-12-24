@@ -84,6 +84,7 @@ const fullResults = {
   checks: "success",
   integration: "success",
   e2e: "success",
+  localFirst: "success",
   secrets: "success",
   dependencyReview: "success",
 };
@@ -105,6 +106,14 @@ describe("aggregate CI gate", () => {
         results: { ...fullResults, e2e: "skipped" },
       }),
     ).toThrow(/e2e/);
+
+    expect(() =>
+      verifyGate({
+        mode: "full",
+        eventName: "pull_request",
+        results: { ...fullResults, localFirst: "failure" },
+      }),
+    ).toThrow(/localFirst/);
   });
 
   it("принимает docs PR только с быстрыми security-проверками", () => {
@@ -119,6 +128,7 @@ describe("aggregate CI gate", () => {
           checks: "skipped",
           integration: "skipped",
           e2e: "skipped",
+          localFirst: "skipped",
         },
       }),
     ).not.toThrow();
@@ -161,6 +171,7 @@ describe("docs fast path workflow", () => {
       "checks",
       "integration",
       "e2e",
+      "local-first",
       "secrets",
       "dependency-review",
     ]) {
