@@ -367,9 +367,7 @@
       "updateReady": "Đã có phiên bản mới",
       "updateApply": "Cập nhật",
       "install": "Cài đặt ứng dụng",
-      "installIosHint": "Nhấn Chia sẻ trong Safari và chọn “Thêm vào MH chính”.",
-      "storagePersisted": "Trình duyệt sẽ không xóa dữ liệu khi thiếu dung lượng.",
-      "storageNotPersisted": "Trình duyệt có thể xóa dữ liệu khi thiếu dung lượng."
+      "installIosHint": "Nhấn Chia sẻ trong Safari và chọn “Thêm vào MH chính”."
     },
     "backup": {
       "exportOpen": "Xuất ra tệp",
@@ -412,10 +410,9 @@
       }
     },
     "security": {
-      "phraseOpen": "Cụm từ khôi phục",
-      "passkeyOpenOff": "Bảo vệ bằng passkey: tắt",
-      "passkeyOpenOn": "Bảo vệ bằng passkey: bật",
-      "restoreOpen": "Khôi phục bằng cụm từ",
+      "open": "Bảo vệ dữ liệu",
+      "close": "Đóng",
+      "storageWarning": "Trình duyệt có thể xóa danh sách nếu thiết bị hết dung lượng. Hãy lưu một bản sao ra tệp.",
       "cancel": "Hủy",
       "working": "Vui lòng chờ…",
       "retry": "Thử lại",
@@ -432,7 +429,9 @@
       "checkSubmit": "Kiểm tra",
       "checkFailed": "Các từ không khớp. Hãy xem lại cụm từ.",
       "checkPassed": "Đã kiểm tra cụm từ",
-      "passkeyTitle": "Bảo vệ bằng passkey",
+      "passkeyTitle": "Mở bằng passkey",
+      "passkeyOn": "Đang bật",
+      "passkeyOff": "Đang tắt",
       "passkeyNeedsPhrase": "Trước khi bật passkey, hãy chép lại cụm từ khôi phục.",
       "passkeyIntro": "Ứng dụng sẽ mở bằng vân tay, khuôn mặt hoặc mã PIN.",
       "passkeyPrfNote": "Nếu trình quản lý mật khẩu của bạn không làm được, ứng dụng sẽ báo và không có gì thay đổi.",
@@ -452,6 +451,7 @@
         "unknown": "Không kết nối được với passkey. Hãy thử lại."
       },
       "restoreTitle": "Khôi phục bằng cụm từ",
+      "restoreAbout": "Nếu mất passkey, hãy lấy lại danh sách bằng 24 từ bạn đã chép lại.",
       "restoreHint": "Nhập 24 từ, cách nhau bằng dấu cách hoặc xuống dòng.",
       "restorePhraseLabel": "Cụm từ khôi phục",
       "restoreSubmit": "Tiếp tục",
@@ -464,7 +464,7 @@
       "lockHint": "Xác nhận passkey để mở danh sách trên thiết bị này.",
       "unlock": "Mở khóa",
       "resetOpen": "Mất passkey?",
-      "resetWarning": "Bảo vệ sẽ bị đặt lại và ứng dụng mở ra trống. Danh sách của bạn vẫn còn trên thiết bị nhưng chỉ lấy lại được bằng cụm từ khôi phục: Cài đặt → Khôi phục bằng cụm từ. Không có cụm từ, dữ liệu sẽ mất.",
+      "resetWarning": "Bảo vệ sẽ bị đặt lại và ứng dụng mở ra trống. Danh sách của bạn vẫn còn trên thiết bị nhưng chỉ lấy lại được bằng cụm từ khôi phục: Cài đặt → Bảo vệ dữ liệu → Khôi phục bằng cụm từ. Không có cụm từ, dữ liệu sẽ mất.",
       "resetConfirm": "Đặt lại bảo vệ",
       "offerText": "Giữ danh sách riêng tư: ứng dụng sẽ mở bằng vân tay, khuôn mặt hoặc mã PIN. Cách này gọi là passkey.",
       "offerLater": "Để sau",

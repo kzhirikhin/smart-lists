@@ -18,7 +18,7 @@ import type { Database } from "@/data/database";
 import { currentSession, startSession, subscribeSession } from "@/data/session";
 import { LockScreen } from "@/components/security/LockScreen";
 import { PasskeyOffer } from "@/components/security/PasskeyOffer";
-import { SecurityDialog, SecurityMenuItems, type SecurityDialogKind } from "@/components/security/SecurityDialogs";
+import { SecurityDialog, SecurityMenuItem, type SecurityDialogKind } from "@/components/security/SecurityDialogs";
 import { createLocalListsApi, isSaving, subscribeSaving, toListData } from "@/data/lists-api";
 import {
   createSpaceStore,
@@ -111,11 +111,7 @@ export function LocalHome({
               <SettingsToggles />
               {status.state === "ready" && <TrashMenuItem />}
               <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
-              <SecurityMenuItems
-                onOpen={setSecurityDialog}
-                disabled={status.state !== "ready"}
-                protection={status.state === "ready" ? status.db.protection : null}
-              />
+              <SecurityMenuItem onOpen={() => setSecurityDialog("overview")} disabled={status.state !== "ready"} />
               <AppSettings />
             </HeaderSettings>
           </div>
@@ -150,7 +146,15 @@ export function LocalHome({
         />
       )}
       {securityDialog && status.state === "ready" && (
-        <SecurityDialog kind={securityDialog} db={status.db} onClose={() => setSecurityDialog(null)} />
+        <SecurityDialog
+          initial={securityDialog}
+          db={status.db}
+          onClose={() => setSecurityDialog(null)}
+          onExport={() => {
+            setSecurityDialog(null);
+            setBackupDialog("exportFile");
+          }}
+        />
       )}
       <Toaster />
       <UpdateBanner />

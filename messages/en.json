@@ -367,9 +367,7 @@
       "updateReady": "A new version is available",
       "updateApply": "Update",
       "install": "Install app",
-      "installIosHint": "Tap Share in Safari and choose “Add to Home Screen”.",
-      "storagePersisted": "The browser won't delete the data when space runs low.",
-      "storageNotPersisted": "The browser may delete the data when space runs low."
+      "installIosHint": "Tap Share in Safari and choose “Add to Home Screen”."
     },
     "backup": {
       "exportOpen": "Export to file",
@@ -412,10 +410,9 @@
       }
     },
     "security": {
-      "phraseOpen": "Recovery phrase",
-      "passkeyOpenOff": "Passkey protection: off",
-      "passkeyOpenOn": "Passkey protection: on",
-      "restoreOpen": "Restore from phrase",
+      "open": "Data protection",
+      "close": "Close",
+      "storageWarning": "The browser may delete your lists if the device runs out of space. Save a copy to a file.",
       "cancel": "Cancel",
       "working": "Please wait…",
       "retry": "Try again",
@@ -432,7 +429,9 @@
       "checkSubmit": "Check",
       "checkFailed": "The words don't match. Look at the phrase again.",
       "checkPassed": "Phrase checked",
-      "passkeyTitle": "Passkey protection",
+      "passkeyTitle": "Passkey sign-in",
+      "passkeyOn": "On",
+      "passkeyOff": "Off",
       "passkeyNeedsPhrase": "Before you turn on the passkey, write down your recovery phrase.",
       "passkeyIntro": "The app will open with your fingerprint, face or PIN.",
       "passkeyPrfNote": "If your password manager can't do this, the app will tell you and nothing will change.",
@@ -452,6 +451,7 @@
         "unknown": "Couldn't reach the passkey. Try again."
       },
       "restoreTitle": "Restore from phrase",
+      "restoreAbout": "If you lost the passkey, bring your lists back with the 24 words you wrote down.",
       "restoreHint": "Enter the 24 words separated by spaces or new lines.",
       "restorePhraseLabel": "Recovery phrase",
       "restoreSubmit": "Continue",
@@ -464,7 +464,7 @@
       "lockHint": "Confirm your passkey to open your lists on this device.",
       "unlock": "Unlock",
       "resetOpen": "Lost your passkey?",
-      "resetWarning": "Protection will be reset and the app will open empty. Your lists stay on the device, but only your recovery phrase can bring them back: Settings → Restore from phrase. Without the phrase, the data is lost.",
+      "resetWarning": "Protection will be reset and the app will open empty. Your lists stay on the device, but only your recovery phrase can bring them back: Settings → Data protection → Restore from phrase. Without the phrase, the data is lost.",
       "resetConfirm": "Reset protection",
       "offerText": "Keep your lists private: the app will open with your fingerprint, face or PIN. This is called a passkey.",
       "offerLater": "Not now",

@@ -30,54 +30,130 @@ import {
   warningClass,
 } from "@/components/ui/Dialog";
 import toast from "@/lib/toast";
+import { currentPersistence, subscribePersistence } from "@/pwa/persistence";
 import { passkeyErrorKey } from "./passkey-errors";
 
-export type SecurityDialogKind = "phrase" | "passkey" | "restore";
+/** «overview» — само окно «Защита данных», остальное — его пункты. */
+export type SecurityDialogKind = "overview" | "phrase" | "passkey" | "restore";
 
-/** Пункты меню настроек. Диалоги живут выше меню: меню закрывается от клика мимо. */
-export function SecurityMenuItems({
-  onOpen,
-  disabled,
-  protection,
-}: {
-  onOpen: (kind: SecurityDialogKind) => void;
-  disabled: boolean;
-  protection: Protection | null;
-}) {
+/** Пункт меню настроек. Окно живёт выше меню: меню закрывается от клика мимо. */
+export function SecurityMenuItem({ onOpen, disabled }: { onOpen: () => void; disabled: boolean }) {
   const t = useTranslations("LocalFirst.security");
   return (
-    <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button type="button" data-testid="security-phrase-open" disabled={disabled} onClick={() => onOpen("phrase")} className={menuItemClass}>
-        {t("phraseOpen")}
-      </button>
-      <button
-        type="button"
-        data-testid="security-passkey-open"
-        data-protection={protection ?? ""}
-        disabled={disabled}
-        onClick={() => onOpen("passkey")}
-        className={menuItemClass}
-      >
-        {protection === "passkey" ? t("passkeyOpenOn") : t("passkeyOpenOff")}
-      </button>
-      <button type="button" data-testid="security-restore-open" disabled={disabled} onClick={() => onOpen("restore")} className={menuItemClass}>
-        {t("restoreOpen")}
+    <div className="mt-4 flex flex-col border-t border-gray-100 pt-4 dark:border-zinc-700">
+      <button type="button" data-testid="security-open" disabled={disabled} onClick={onOpen} className={menuItemClass}>
+        {t("open")}
       </button>
     </div>
   );
 }
 
-export function SecurityDialog({ kind, db, onClose }: { kind: SecurityDialogKind; db: Database; onClose: () => void }) {
+/**
+ * Окно «Защита данных» и его шаги. Отмена шага и проверенная фраза
+ * возвращают к списку пунктов, если шаг открыт из него; из предложения на
+ * первом запуске шаг открывается сразу, и возвращаться некуда.
+ */
+export function SecurityDialog({
+  initial,
+  db,
+  onClose,
+  onExport,
+}: {
+  initial: SecurityDialogKind;
+  db: Database;
+  onClose: () => void;
+  onExport: () => void;
+}) {
   const t = useTranslations("LocalFirst.security");
-  if (kind === "phrase") {
+  const [step, setStep] = useState(initial);
+  const back = initial === "overview" ? () => setStep("overview") : onClose;
+  if (step === "overview") {
+    return <Overview protection={db.protection} onOpen={setStep} onClose={onClose} onExport={onExport} />;
+  }
+  if (step === "phrase") {
     return (
-      <Modal closeOnBackdrop={false} testId="security-phrase-dialog" title={t("phraseTitle")} onClose={onClose}>
-        <PhraseFlow db={db} onVerified={onClose} onCancel={onClose} />
+      <Modal closeOnBackdrop={false} testId="security-phrase-dialog" title={t("phraseTitle")} onClose={back}>
+        <PhraseFlow db={db} onVerified={back} onCancel={back} />
       </Modal>
     );
   }
-  if (kind === "restore") return <RestoreDialog db={db} onClose={onClose} />;
-  return <PasskeyDialog db={db} onClose={onClose} />;
+  if (step === "restore") return <RestoreDialog db={db} onCancel={back} onDone={onClose} />;
+  return <PasskeyDialog db={db} onCancel={back} onDone={onClose} />;
+}
+
+function Overview({
+  protection,
+  onOpen,
+  onClose,
+  onExport,
+}: {
+  protection: Protection;
+  onOpen: (step: SecurityDialogKind) => void;
+  onClose: () => void;
+  onExport: () => void;
+}) {
+  const t = useTranslations("LocalFirst.security");
+  const backupT = useTranslations("LocalFirst.backup");
+  const persistence = useSyncExternalStore(subscribePersistence, currentPersistence, () => null);
+  const isOn = protection === "passkey";
+  return (
+    <Modal testId="security-dialog" title={t("open")} onClose={onClose}>
+      {persistence === "not-persisted" && (
+        <div data-testid="storage-warning" className={`${warningClass} mb-4 flex flex-col items-start gap-2`}>
+          <p>{t("storageWarning")}</p>
+          <button type="button" data-testid="storage-warning-export" onClick={onExport} className="font-medium underline underline-offset-2">
+            {backupT("exportOpen")}
+          </button>
+        </div>
+      )}
+      <div className="flex flex-col gap-2">
+        <OverviewItem
+          testId="security-passkey-open"
+          title={t("passkeyTitle")}
+          hint={isOn ? t("passkeyOnHint") : t("passkeyIntro")}
+          status={{ value: protection, label: isOn ? t("passkeyOn") : t("passkeyOff") }}
+          onClick={() => onOpen("passkey")}
+        />
+        <OverviewItem testId="security-phrase-open" title={t("phraseTitle")} hint={t("phraseIntro")} onClick={() => onOpen("phrase")} />
+        <OverviewItem testId="security-restore-open" title={t("restoreTitle")} hint={t("restoreAbout")} onClick={() => onOpen("restore")} />
+      </div>
+      <div className="mt-5 flex justify-end">
+        <button type="button" data-testid="security-close" onClick={onClose} className={secondaryButton}>
+          {t("close")}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+function OverviewItem({
+  testId,
+  title,
+  hint,
+  status,
+  onClick,
+}: {
+  testId: string;
+  title: string;
+  hint: string;
+  status?: { value: Protection; label: string };
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      data-protection={status?.value}
+      onClick={onClick}
+      className="rounded-lg border border-gray-200 p-3 text-left transition hover:bg-gray-50 dark:border-zinc-700 dark:hover:bg-zinc-700/50"
+    >
+      <span className="flex items-baseline justify-between gap-3 text-sm font-medium">
+        {title}
+        {status && <span className="shrink-0 text-xs font-normal text-gray-500 dark:text-zinc-400">{status.label}</span>}
+      </span>
+      <span className="mt-1 block text-sm text-gray-600 dark:text-zinc-400">{hint}</span>
+    </button>
+  );
 }
 
 function ErrorLine({ text }: { text: string | null }) {
@@ -201,6 +277,9 @@ function PhraseFlow({ db, onVerified, onCancel }: { db: Database; onVerified: ()
   );
 }
 
+/** `onDone` — шаг начал замену базы: окно закрывается целиком. */
+type StepProps = { onCancel: () => void; onDone: () => void };
+
 const lockedState: PasskeyAuthState = { type: "Locked", hasDeviceSecret: false };
 const noopSubscribe = () => () => undefined;
 
@@ -217,28 +296,28 @@ function usePasskeyState(auth: PasskeyAuth | null): PasskeyAuthState {
  * создаёт passkey (запрос менеджера паролей), сразу проверяет, что он отдаёт
  * ключ PRF, и только потом переносит данные под защиту.
  */
-function PasskeyDialog({ db, onClose }: { db: Database; onClose: () => void }) {
+function PasskeyDialog({ db, onCancel, onDone }: { db: Database } & StepProps) {
   const t = useTranslations("LocalFirst.security");
   const [verified, setVerified] = useState(() => isPhraseVerified(db.appOwner.id));
   return (
-    <Modal closeOnBackdrop={false} testId="security-passkey-dialog" title={t("passkeyTitle")} onClose={onClose}>
+    <Modal closeOnBackdrop={false} testId="security-passkey-dialog" title={t("passkeyTitle")} onClose={onCancel}>
       {db.protection === "passkey" ? (
-        <DisablePasskey onClose={onClose} />
+        <DisablePasskey onCancel={onCancel} onDone={onDone} />
       ) : verified ? (
-        <EnablePasskey onClose={onClose} />
+        <EnablePasskey onCancel={onCancel} onDone={onDone} />
       ) : (
         <div>
           <p data-testid="passkey-needs-phrase" className="mb-4 text-sm text-gray-600 dark:text-zinc-400">
             {t("passkeyNeedsPhrase")}
           </p>
-          <PhraseFlow db={db} onVerified={() => setVerified(true)} onCancel={onClose} />
+          <PhraseFlow db={db} onVerified={() => setVerified(true)} onCancel={onCancel} />
         </div>
       )}
     </Modal>
   );
 }
 
-function EnablePasskey({ onClose }: { onClose: () => void }) {
+function EnablePasskey({ onCancel, onDone }: StepProps) {
   const t = useTranslations("LocalFirst.security");
   const [auth, setAuth] = useState<PasskeyAuth | null>(null);
   const [busy, setBusy] = useState(false);
@@ -267,7 +346,7 @@ function EnablePasskey({ onClose }: { onClose: () => void }) {
     if (result.type !== "Unlocked") return setBusy(false);
     dismissPasskeyOffer();
     // Диалог закрывается сразу: на время замены базы вкладка показывает загрузку.
-    onClose();
+    onDone();
     const next = await replaceDatabase((current) => enablePasskey(current, result.secret), { lockOthersFirst: true });
     if (next) toast.success(t("passkeyEnabled"));
   }
@@ -285,7 +364,7 @@ function EnablePasskey({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <button type="button" data-testid="security-cancel" onClick={onClose} className={secondaryButton}>
+        <button type="button" data-testid="security-cancel" onClick={onCancel} className={secondaryButton}>
           {t("cancel")}
         </button>
         {state.type === "Failed" && state.canStartOver && (
@@ -316,14 +395,14 @@ function EnablePasskey({ onClose }: { onClose: () => void }) {
   );
 }
 
-function DisablePasskey({ onClose }: { onClose: () => void }) {
+function DisablePasskey({ onCancel, onDone }: StepProps) {
   const t = useTranslations("LocalFirst.security");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
   async function disable() {
     setBusy(true);
-    onClose();
+    onDone();
     const next = await replaceDatabase(disablePasskey);
     if (next) toast.success(t("passkeyDisabled"));
   }
@@ -335,7 +414,7 @@ function DisablePasskey({ onClose }: { onClose: () => void }) {
       </p>
       {confirming && <p className={warningClass}>{t("passkeyDisableWarning")}</p>}
       <div className="mt-5 flex justify-end gap-2">
-        <button type="button" data-testid="security-cancel" onClick={onClose} className={secondaryButton}>
+        <button type="button" data-testid="security-cancel" onClick={onCancel} className={secondaryButton}>
           {t("cancel")}
         </button>
         {confirming ? (
@@ -357,7 +436,7 @@ function DisablePasskey({ onClose }: { onClose: () => void }) {
  * Пока синхронизации нет, с другого устройства данные так не придут — только
  * то, что под этой фразой уже есть здесь (например, после сброса защиты).
  */
-function RestoreDialog({ db, onClose }: { db: Database; onClose: () => void }) {
+function RestoreDialog({ db, onCancel, onDone }: { db: Database } & StepProps) {
   const t = useTranslations("LocalFirst.security");
   const [text, setText] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -376,7 +455,7 @@ function RestoreDialog({ db, onClose }: { db: Database; onClose: () => void }) {
     const mnemonic = parsePhrase(text);
     if (!mnemonic) return;
     setBusy(true);
-    onClose();
+    onDone();
     const next = await replaceDatabase((current) => restoreFromPhrase(current, mnemonic));
     if (!next) return;
     // Фразу человек только что ввёл сам — значит, она у него записана.
@@ -385,7 +464,7 @@ function RestoreDialog({ db, onClose }: { db: Database; onClose: () => void }) {
   }
 
   return (
-    <Modal closeOnBackdrop={false} testId="security-restore-dialog" title={t("restoreTitle")} onClose={onClose}>
+    <Modal closeOnBackdrop={false} testId="security-restore-dialog" title={t("restoreTitle")} onClose={onCancel}>
       <p className="mb-3 text-sm text-gray-600 dark:text-zinc-400">{t("restoreHint")}</p>
       <textarea
         data-testid="restore-phrase"
@@ -406,7 +485,7 @@ function RestoreDialog({ db, onClose }: { db: Database; onClose: () => void }) {
       )}
       <ErrorLine text={error} />
       <div className="mt-5 flex justify-end gap-2">
-        <button type="button" data-testid="security-cancel" onClick={onClose} className={secondaryButton}>
+        <button type="button" data-testid="security-cancel" onClick={onCancel} className={secondaryButton}>
           {t("cancel")}
         </button>
         {confirming ? (
