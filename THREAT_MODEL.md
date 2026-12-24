@@ -284,6 +284,19 @@ PR #260, `main@590a031a3cbf0b606bf431e4b91d9b88dc391484`,
 тестовыми БД. Live OAuth/Pusher/S3/AI не проверялись; тестовые сессии и
 фиктивные сервисные credentials не подтверждают внешние интеграции.
 
+## Уязвимости инструментов (2026-12-24, A112)
+
+`npm audit` сообщал две critical (Vite, cross-spawn) и high (cross-spawn,
+`mysql2`, `effect`). Vite и `mysql2`/`effect` из CLI Prisma — инструменты
+разработки. cross-spawn входит и в граф `@vercel/oidc` (через execa), но его
+три advisory касаются только Windows: под угрозой была рабочая машина, не
+функции Vercel на Linux. Подняты до 8.4.0, 7.1.2, 3.25.0 и 3.22.4; все версии
+старше семи дней, install-хуков нет. Новых активов, прав, границ доверия,
+credentials и внешних сервисов нет. После обновления Critical=0, High=0,
+Moderate=8 — `minimatch` в `typescript-eslint` (A114, `risks.md`). Подписи
+пакетов (`npm audit signatures`) в этой среде проверить не удалось: адрес
+Sigstore закрыт; integrity в lock сверяет `npm ci`.
+
 ## Выпуск зависимостей (2026-11-11, A112)
 
 OIDC 4.0.6 + AWS provider 3.3.18 сводят обе цепочки к cli-config 0.3.6 и

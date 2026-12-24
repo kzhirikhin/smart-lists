@@ -45,6 +45,23 @@ describe("рассмотренные security-обновления зависи�
     }
   });
 
+  it("не возвращает critical/high advisory инструментов, закрытые 2026-12-24", () => {
+    // Мажор закреплён: для другого нужен отдельный review исправленных версий.
+    for (const [name, minimum] of [
+      ["vite", [8, 3, 7]],
+      ["cross-spawn", [7, 1, 1]],
+      ["mysql2", [3, 24, 7]],
+      ["effect", [3, 22, 1]],
+    ] as const) {
+      const entries = copies(name);
+      expect(entries.length, name).toBeGreaterThan(0);
+      for (const [path, entry] of entries) {
+        expect(entry.version?.split(".")[0], path).toBe(String(minimum[0]));
+        expect(atLeast(entry.version, [...minimum]), path).toBe(true);
+      }
+    }
+  });
+
   it("сохраняет исправленную цепочку обеих OIDC-интеграций", () => {
     for (const [name, minimum] of [
       ["@vercel/oidc", [4, 0, 6]],
