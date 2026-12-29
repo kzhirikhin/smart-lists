@@ -29,13 +29,18 @@ docker run --rm -it -v fly:/.fly flyio/flyctl:v0.5.38 machine stop -a eavelamp-s
 
 ## Включить обратно
 
+Любым способом:
+
+- в панели — кнопка с треугольником на странице машины;
+- GitHub → Actions → Deploy Sync Server → Run workflow. Выкладка включает и
+  остановленную машину, а в конце проверяет, что сервер отвечает;
+- командой (сначала вход, как выше):
+
 ```bash
 docker run --rm -it -v fly:/.fly flyio/flyctl:v0.5.38 machine start -a eavelamp-sync
 ```
 
-Другой способ — выкладка: GitHub → Actions → Deploy Sync Server → Run workflow.
-Её последний шаг проверяет, что сервер отвечает; если он красный, нужна команда
-выше. Закончив, выйти из Fly.io на компьютере — см. `SECRETS.md`.
+После команд выйти из Fly.io на компьютере — см. `SECRETS.md`.
 
 ## Как узнать, что сервер не отвечает
 
