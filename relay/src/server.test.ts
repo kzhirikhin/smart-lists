@@ -23,11 +23,25 @@ describe("доступ", () => {
     assert.equal(await server.owner("PUT", path.slice("/owners/".length)), 204);
   });
 
+  test("список владельцев виден только с ключом", async () => {
+    const owner = createTestOwner();
+    await server.owner("PUT", owner.id);
+    assert.equal((await server.request("GET", "/owners")).status, 401);
+    const list = async () => {
+      const response = await server.request("GET", "/owners", { authorization: `Bearer ${server.token}` });
+      return (await response.json()) as string[];
+    };
+    assert.ok((await list()).includes(owner.id));
+    await server.owner("DELETE", owner.id);
+    assert.ok(!(await list()).includes(owner.id));
+  });
+
   test("чужие пути, методы и неверный id отклоняются", async () => {
     const authorization = `Bearer ${server.token}`;
     assert.equal(await server.owner("PUT", "not-an-owner"), 400);
     assert.equal((await server.request("GET", `/owners/${createTestOwner().id}`, { authorization })).status, 405);
-    for (const path of ["/", "/owners", "/owners/", "/owners/a/b", "/relay.db"]) {
+    assert.equal((await server.request("PUT", "/owners", { authorization })).status, 405);
+    for (const path of ["/", "/owners/", "/owners/a/b", "/relay.db"]) {
       assert.equal((await server.request("GET", path, { authorization })).status, 404, path);
     }
   });

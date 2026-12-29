@@ -6,6 +6,7 @@ import type { Database } from "@/data/database";
 import { trashExpiresAt, type TrashEntry } from "@/data/rules";
 import type { SpaceInfo, SpacesStore, SpaceStore } from "@/data/store";
 import toast from "@/lib/toast";
+import type { Sync } from "@/sync/engine";
 
 const DAY_MS = 86_400_000;
 
@@ -35,10 +36,12 @@ export default function TrashScreen({
   db,
   store,
   spacesStore,
+  sync,
 }: {
   db: Database;
   store: SpaceStore;
   spacesStore: SpacesStore;
+  sync: Sync | null;
 }) {
   const t = useTranslations("LocalFirst.trash");
   const [contents, setContents] = useState<Contents | null>(null);
@@ -117,11 +120,14 @@ export default function TrashScreen({
     if (busyId) return;
     setBusyId("all");
     const result = await spacesStore
-      .emptyTrash(store.space.id)
+      .emptyTrash(store.space.id, sync?.uploadOwner)
       .catch(() => ({ success: false, error: "storageFailed" }));
     if (result.success) toast.success(t("emptied"));
     else if (result.error === "erasePending") toast.success(t("emptiedPending"));
-    else toast.error(t(result.error === "changedMeanwhile" ? "changedMeanwhile" : "failed"));
+    else {
+      const { error } = result;
+      toast.error(t(error === "changedMeanwhile" || error === "offline" ? error : "failed"));
+    }
     setEmptying(false);
     setBusyId(null);
   };

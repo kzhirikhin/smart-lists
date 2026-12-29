@@ -18,9 +18,9 @@
  * целиком: пока она есть, фраза лежит в ней с публичным ключом, и защита
  * ничего бы не значила.
  *
- * Синхронизации на этом этапе нет: `transports: []` — без этого Evolu
- * подключился бы к своему публичному relay. CSP (`connect-src 'self'`)
- * всё равно не пустила бы соединение, но полагаться только на неё нельзя.
+ * База открывается без сети: `transports: []` — без этого Evolu подключился бы
+ * к своему публичному relay. Выбранные пространства подключает к своему
+ * серверу `src/sync/engine.ts`, и только после явного включения.
  */
 
 import {
@@ -63,7 +63,11 @@ const appName = AppName.orThrow(APP_NAME);
  * Один Run на вкладку: приложение Evolu и passkey должны жить не дольше
  * Run, который их создал, а смена защиты пересоздаёт приложение.
  */
-const run = createRun(createEvoluDeps());
+const deps = createEvoluDeps();
+const run = createRun(deps);
+
+/** Что воркер Evolu знает о соединениях; читает `src/sync/engine.ts`. */
+export const syncState = deps.syncState;
 
 /** Есть ли на устройстве защита passkey — без вопроса пользователю. */
 export function hasPasskeyProtection(): Promise<boolean> {

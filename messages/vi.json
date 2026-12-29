@@ -356,7 +356,8 @@
       "emptyAllConfirm": "Dọn sạch",
       "emptied": "Đã dọn sạch thùng rác",
       "emptiedPending": "Đã dọn sạch thùng rác. Phần còn sót sẽ được xóa vào lần mở tiếp theo",
-      "changedMeanwhile": "Danh sách đã thay đổi ở thẻ khác. Hãy thử lại"
+      "changedMeanwhile": "Danh sách đã thay đổi ở thẻ khác. Hãy thử lại",
+      "offline": "Không gian này được đồng bộ nên cần có kết nối để dọn thùng rác. Hãy kiểm tra mạng và xem đồng bộ có đang tạm dừng không."
     },
     "noteHistory": {
       "open": "Lịch sử",
@@ -459,13 +460,13 @@
         "unknown": "Không kết nối được với passkey. Hãy thử lại."
       },
       "restoreTitle": "Khôi phục bằng cụm từ",
-      "restoreAbout": "Nếu mất passkey, hãy lấy lại danh sách bằng 24 từ bạn đã chép lại.",
+      "restoreAbout": "Lấy lại danh sách bằng 24 từ bạn đã chép lại: trên thiết bị mới hoặc khi mất passkey.",
       "restoreHint": "Nhập 24 từ, cách nhau bằng dấu cách hoặc xuống dòng.",
       "restorePhraseLabel": "Cụm từ khôi phục",
       "restoreSubmit": "Tiếp tục",
       "restoreInvalid": "Đây không phải cụm từ khôi phục: hãy kiểm tra các từ và thứ tự của chúng.",
       "restoreSame": "Đây là cụm từ của dữ liệu hiện tại, không có gì để khôi phục.",
-      "restoreWarning": "Toàn bộ dữ liệu hiện tại trên thiết bị này sẽ bị xóa và thay bằng dữ liệu của cụm từ này. Nếu cần, hãy lưu bản sao lưu trước. Dữ liệu từ thiết bị khác chỉ xuất hiện khi bật đồng bộ.",
+      "restoreWarning": "Toàn bộ dữ liệu hiện tại trên thiết bị này sẽ bị xóa và thay bằng dữ liệu của cụm từ này. Nếu cần, hãy lưu bản sao lưu trước. Các danh sách đã đồng bộ sẽ tự xuất hiện khi có kết nối.",
       "restoreConfirm": "Thay dữ liệu",
       "restored": "Đã khôi phục dữ liệu bằng cụm từ",
       "lockTitle": "Dữ liệu đang được bảo vệ",
@@ -478,6 +479,30 @@
       "offerLater": "Để sau",
       "offerAccept": "Bảo vệ",
       "switching": "Vui lòng chờ, đang chuyển dữ liệu…"
+    },
+    "sync": {
+      "open": "Đồng bộ",
+      "intro": "Hãy bật những không gian bạn muốn giống nhau trên mọi thiết bị của mình. Máy chủ lưu chúng ở dạng mã hóa và không đọc được. Nếu một không gian đang tắt, danh sách của nó không được gửi lên máy chủ, chỉ có tên được gửi, cũng đã mã hóa.",
+      "pause": "Tạm dừng trên thiết bị này",
+      "status": {
+        "paused": "Đang tạm dừng. Thay đổi sẽ được gửi khi bạn tiếp tục.",
+        "syncing": "Đang cập nhật…",
+        "synced": "Đã gửi tất cả",
+        "offline": "Không có kết nối. Thay đổi sẽ được gửi khi có mạng lại.",
+        "refused": "Máy chủ không chấp nhận thiết bị này.",
+        "full": "Máy chủ đã hết chỗ. Thay đổi mới chỉ nằm trên thiết bị này.",
+        "failed": "Không cập nhật được danh sách. Hãy thử khởi động lại ứng dụng."
+      },
+      "codeHint": "Nếu danh sách đã được đồng bộ trên thiết bị khác, hãy nhập cụm từ khôi phục của thiết bị đó tại đây. Nếu bạn thiết lập máy chủ lần đầu, hãy thêm mã sau vào cài đặt của máy chủ:",
+      "otherDevice": "Để mở danh sách trên thiết bị khác, hãy nhập cụm từ khôi phục tại đó: “Bảo vệ dữ liệu → Khôi phục bằng cụm từ”.",
+      "offTitle": "Tắt đồng bộ “{name}”?",
+      "offBody": "Bản sao trên máy chủ sẽ bị xóa. Danh sách vẫn còn trên các thiết bị của bạn nhưng sẽ không còn cập nhật cho nhau.",
+      "offConfirm": "Tắt",
+      "cancel": "Hủy",
+      "close": "Đóng",
+      "saveFailed": "Không lưu được",
+      "hintOn": "Đồng bộ đang bật",
+      "hintPaused": "Đồng bộ đang tạm dừng"
     }
   }
 }

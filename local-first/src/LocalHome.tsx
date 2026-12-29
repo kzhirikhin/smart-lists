@@ -14,6 +14,7 @@ import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
 import { menuItemClass } from "@/components/ui/Dialog";
 import { Toaster } from "@/components/ui/Toaster";
+import { SyncDialog, SyncMenuItem, useSyncSnapshot } from "@/components/sync/SyncDialog";
 import type { Database } from "@/data/database";
 import { currentSession, startSession, subscribeSession } from "@/data/session";
 import { LockScreen } from "@/components/security/LockScreen";
@@ -30,6 +31,7 @@ import { useSpaces } from "@/data/use-spaces";
 import type { SpaceView } from "@/data/rules";
 import { useSpaceView } from "@/data/use-space-view";
 import TrashScreen from "@/components/trash/TrashScreen";
+import type { Sync } from "@/sync/engine";
 import { isTrashPath, navigate, spaceIdFromPath, spacePath, trashPath, usePathname } from "@/router";
 
 import { LOCALES, LOCALE_NAMES, isLocale, type Locale } from "./locale";
@@ -64,6 +66,8 @@ export function LocalHome({
   const status = useSyncExternalStore(subscribeSession, currentSession);
   const [backupDialog, setBackupDialog] = useState<BackupDialogKind | null>(null);
   const [securityDialog, setSecurityDialog] = useState<SecurityDialogKind | null>(null);
+  const [syncDialog, setSyncDialog] = useState(false);
+  const sync = status.state === "ready" ? status.sync : null;
   const saving = useSyncExternalStore(subscribeSaving, isSaving);
 
   useEffect(() => startSession(), []);
@@ -81,7 +85,7 @@ export function LocalHome({
               Smart Lists
             </h1>
             <p data-testid="device-hint" className="truncate text-sm text-gray-400 dark:text-zinc-400">
-              {t("deviceHint")}
+              {sync ? <SyncHint sync={sync} /> : t("deviceHint")}
             </p>
           </div>
           <div className="flex flex-shrink-0 items-center gap-2 sm:gap-4">
@@ -112,6 +116,7 @@ export function LocalHome({
               {status.state === "ready" && <TrashMenuItem />}
               <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
               <SecurityMenuItem onOpen={() => setSecurityDialog("overview")} disabled={status.state !== "ready"} />
+              {sync && <SyncMenuItem onOpen={() => setSyncDialog(true)} />}
               <AppSettings />
             </HeaderSettings>
           </div>
@@ -132,7 +137,7 @@ export function LocalHome({
         {status.state === "ready" && (
           <>
             <PasskeyOffer db={status.db} onAccept={() => setSecurityDialog("passkey")} />
-            <ReadyHome key={status.generation} db={status.db} spacesStore={status.spaces} />
+            <ReadyHome key={status.generation} db={status.db} spacesStore={status.spaces} sync={sync} />
           </>
         )}
       </main>
@@ -156,10 +161,21 @@ export function LocalHome({
           }}
         />
       )}
+      {syncDialog && sync && status.state === "ready" && (
+        <SyncDialog db={status.db} spacesStore={status.spaces} sync={sync} onClose={() => setSyncDialog(false)} />
+      )}
       <Toaster />
       <UpdateBanner />
     </SettingsProvider>
   );
+}
+
+/** Подпись под названием: где лежат списки. */
+function SyncHint({ sync }: { sync: Sync }) {
+  const t = useTranslations("LocalFirst");
+  const { mode, paused } = useSyncSnapshot(sync);
+  if (mode !== "on") return t("deviceHint");
+  return t(paused ? "sync.hintPaused" : "sync.hintOn");
 }
 
 /**
@@ -167,7 +183,7 @@ export function LocalHome({
  * (удалённым, с другого устройства) заменяется на последнее открытое, а
  * если его нет — на основное.
  */
-function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore }) {
+function ReadyHome({ db, spacesStore, sync }: { db: Database; spacesStore: SpacesStore; sync: Sync | null }) {
   const { spaces, refresh } = useSpaces(db, spacesStore);
   const pathname = usePathname();
   const requestedId = spaceIdFromPath(pathname);
@@ -255,7 +271,7 @@ function ReadyHome({ db, spacesStore }: { db: Database; spacesStore: SpacesStore
         inert={leaving}
       >
         {inTrash ? (
-          <TrashScreen db={db} store={shown.store} spacesStore={spacesStore} />
+          <TrashScreen db={db} store={shown.store} spacesStore={spacesStore} sync={sync} />
         ) : (
           <SpaceLists db={db} store={shown.store} initialView={shown.view} />
         )}

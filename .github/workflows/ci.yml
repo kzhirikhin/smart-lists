@@ -309,6 +309,11 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
 
+      # Тесты синхронизации запускают настоящий сервер из `relay/`.
+      - name: Install sync server dependencies
+        run: npm ci --ignore-scripts
+        working-directory: relay
+
       # Сборка выполняется внутри E2E (webServer в playwright.config.ts):
       # тесты идут по production-сборке под заголовками из vercel.json.
       - name: E2E tests

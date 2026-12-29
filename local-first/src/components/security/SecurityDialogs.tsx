@@ -7,11 +7,10 @@ import {
   disablePasskey,
   enablePasskey,
   phraseWords,
-  restoreFromPhrase,
   type Database,
   type Protection,
 } from "@/data/database";
-import { replaceDatabase } from "@/data/session";
+import { replaceDatabase, restoreSession } from "@/data/session";
 import {
   dismissPasskeyOffer,
   isPhraseVerified,
@@ -456,7 +455,7 @@ function RestoreDialog({ db, onCancel, onDone }: { db: Database } & StepProps) {
     if (!mnemonic) return;
     setBusy(true);
     onDone();
-    const next = await replaceDatabase((current) => restoreFromPhrase(current, mnemonic));
+    const next = await restoreSession(mnemonic);
     if (!next) return;
     // Фразу человек только что ввёл сам — значит, она у него записана.
     markPhraseVerified(next.appOwner.id);

@@ -32,6 +32,19 @@ const sitewideHeaders = Object.fromEntries(
 );
 
 /**
+ * Тесты синхронизации поднимают сервер на случайном порту этого компьютера.
+ * Послабление есть только у preview под Playwright (`SMART_LISTS_E2E`), а
+ * строгость самой политики закреплена в `security-headers.test.ts`.
+ */
+if (process.env.SMART_LISTS_E2E === "1") {
+  const name = "Content-Security-Policy";
+  sitewideHeaders[name] = (sitewideHeaders[name] ?? "").replace(
+    "connect-src 'self'",
+    "connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*",
+  );
+}
+
+/**
  * Точки входа сборки. Страница `e2e.html` открывает тестам прямой доступ к
  * хранилищу и поэтому собирается только в режиме `e2e`; production-сборка
  * её не содержит, что закреплено тестом `build-inputs.test.ts`.

@@ -557,7 +557,7 @@ test("очистка корзины, оборванная на середине,
     const count = await harness.historyOwners();
     void harness.spaces.emptyTrash(harness.defaultSpaceId);
     // Дожидаемся, когда новый владелец уже появился, но перенос ещё идёт.
-    while ((await harness.historyOwners()) < count + 2) await new Promise((r) => setTimeout(r, 1));
+    while ((await harness.historyOwners()) < count + 1) await new Promise((r) => setTimeout(r, 1));
     return count;
   });
   await reopen(page);
@@ -567,9 +567,9 @@ test("очистка корзины, оборванная на середине,
     return { lists: view.lists.length, owners: await harness.historyOwners() };
   });
   expect(after.lists).toBe(40);
-  // Реестр (AppOwner) и один владелец содержимого.
+  // Реестр пуст до переключения: на устройстве только прежний владелец.
   expect(owners).toBe(1);
-  expect(after.owners).toBe(2);
+  expect(after.owners).toBe(1);
 });
 
 test("правка во время очистки корзины не теряется", async ({ page }) => {

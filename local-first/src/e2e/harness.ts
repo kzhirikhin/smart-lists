@@ -14,22 +14,44 @@ import "../trusted-types";
 
 import { createQueryBuilder, ownerIdToOwnerIdBytes, sqliteTrue, type OwnerId } from "@evolu/common";
 
-import { openDatabase } from "../data/database";
+import type { Mnemonic } from "@evolu/common";
+
+import { openDatabase, restoreFromPhrase } from "../data/database";
 import { Schema } from "../data/schema";
 import { createSpaceStore, createSpacesStore } from "../data/store";
+import { syncServerUrl } from "../sync/config";
+import { writeDeviceSync } from "../sync/device";
+import { createSync } from "../sync/engine";
+import { accessToken } from "../sync/access";
+import { createSyncServer } from "../sync/server";
 
 const db = await openDatabase();
 const spaces = createSpacesStore(db);
 const defaultInfo = async () => (await spaces.list()).find((space) => space.isDefault) ?? null;
 
+const url = syncServerUrl();
+const sync = url === null ? null : createSync(db, spaces, url);
+
 const harness = {
   db,
   spaces,
+  sync,
+  /** Второе устройство: после перезагрузки страница работает с этой фразой. */
+  async restore(mnemonic: Mnemonic) {
+    sync?.dispose();
+    const next = await restoreFromPhrase(db, mnemonic);
+    writeDeviceSync(next.appOwner.id, { mode: "checking", paused: false });
+  },
   defaultSpaceId: (await defaultInfo())?.id,
   async space(spaceId?: string) {
     const info = spaceId ? await spaces.get(spaceId) : await defaultInfo();
     if (!info) throw new Error("Нет пространства");
     return createSpaceStore(db, info);
+  },
+  /** Владельцы, чьи данные сейчас лежат на сервере. */
+  async serverOwners() {
+    if (url === null) throw new Error("Нет адреса сервера");
+    return [...(await createSyncServer(url, accessToken(db.appOwner)).list())].sort();
   },
   sqliteTrue,
   /** Сколько записей истории Evolu осталось у владельца на устройстве. */
