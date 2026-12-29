@@ -40,8 +40,8 @@ const hex = (bytes: Uint8Array) => bytesToHex(bytes as Parameters<typeof bytesTo
 const randomBytes = (length: number) => crypto.getRandomValues(new Uint8Array(length));
 
 export function createCode(random: (length: number) => Uint8Array = randomBytes): string {
-  // 256 делится на 32 без остатка, поэтому все знаки равновероятны.
-  return [...random(CODE_LENGTH)].map((byte) => ALPHABET[byte % ALPHABET.length]).join("");
+  // Старшие 5 бит байта — номер знака: на каждый из 32 приходится поровну.
+  return [...random(CODE_LENGTH)].map((byte) => ALPHABET[byte >> 3]).join("");
 }
 
 /** Код для чтения с экрана: `K7MP-4XQ2-9D`. */
