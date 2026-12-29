@@ -11,6 +11,7 @@ import {
   Laptop,
   Link2,
   MonitorSmartphone,
+  RefreshCw,
   type LucideIcon,
 } from "lucide-react";
 
@@ -18,11 +19,11 @@ import {
   Modal,
   dangerButton,
   linkButton,
-  menuItemClass,
   primaryButton,
   secondaryButton,
   warningClass,
 } from "@/components/ui/Dialog";
+import { MenuButton } from "@/components/ui/Menu";
 import { SettingToggle } from "@/components/ui/SettingsToggles";
 import type { Database } from "@/data/database";
 import type { SpaceInfo, SpacesStore } from "@/data/store";
@@ -33,15 +34,20 @@ import type { Sync, SyncStatus } from "@/sync/engine";
 import { JoinDevice } from "./JoinDevice";
 import { OfferDevice } from "./OfferDevice";
 
-/** Пункт меню настроек. */
-export function SyncMenuItem({ onOpen }: { onOpen: () => void }) {
+/** Пункт меню настроек. Пока синхронизация не включена, состояния у него нет. */
+export function SyncMenuItem({ sync, onOpen }: { sync: Sync; onOpen: () => void }) {
   const t = useTranslations("LocalFirst.sync");
+  const { mode, paused } = useSyncSnapshot(sync);
+  const state = mode === "on" ? (paused ? "paused" : "on") : "off";
   return (
-    <div className="mt-4 flex flex-col border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button type="button" data-testid="sync-open" onClick={onOpen} className={menuItemClass}>
-        {t("open")}
-      </button>
-    </div>
+    <MenuButton
+      icon={RefreshCw}
+      label={t("open")}
+      hint={state === "off" ? undefined : t(state === "paused" ? "menuPaused" : "menuOn")}
+      data-testid="sync-open"
+      data-state={state}
+      onClick={onOpen}
+    />
   );
 }
 

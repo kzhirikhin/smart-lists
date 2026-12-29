@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "use-intl";
+import { Download, Upload } from "lucide-react";
 
 import { MAX_BACKUP_BYTES, summarizeSpace, type BackupData } from "@/backup/format";
 import { MIN_PASSWORD_LENGTH, createBackupFile, inspectBackupFile, openBackupFile } from "@/backup/file";
 import { collectBackup, importBackup } from "@/backup/service";
 import type { Database } from "@/data/database";
 import type { SpacesStore } from "@/data/store";
-import { Modal, inputClass, menuItemClass, primaryButton, secondaryButton } from "@/components/ui/Dialog";
+import { Modal, inputClass, primaryButton, secondaryButton } from "@/components/ui/Dialog";
+import { MenuButton, MenuSection } from "@/components/ui/Menu";
 import toast from "@/lib/toast";
 import { navigate, spacePath } from "@/router";
 
@@ -324,13 +326,21 @@ function ImportDialog({ db, spaces, onClose }: Omit<Props, "kind">) {
 export function BackupMenuItems({ onOpen, disabled }: { onOpen: (kind: BackupDialogKind) => void; disabled: boolean }) {
   const t = useTranslations("LocalFirst.backup");
   return (
-    <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button type="button" data-testid="backup-export-open" disabled={disabled} onClick={() => onOpen("exportFile")} className={menuItemClass}>
-        {t("exportOpen")}
-      </button>
-      <button type="button" data-testid="backup-import-open" disabled={disabled} onClick={() => onOpen("importFile")} className={menuItemClass}>
-        {t("importOpen")}
-      </button>
-    </div>
+    <MenuSection>
+      <MenuButton
+        icon={Download}
+        label={t("exportOpen")}
+        data-testid="backup-export-open"
+        disabled={disabled}
+        onClick={() => onOpen("exportFile")}
+      />
+      <MenuButton
+        icon={Upload}
+        label={t("importOpen")}
+        data-testid="backup-import-open"
+        disabled={disabled}
+        onClick={() => onOpen("importFile")}
+      />
+    </MenuSection>
   );
 }

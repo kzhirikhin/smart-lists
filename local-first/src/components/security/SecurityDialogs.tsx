@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
+import { ShieldCheck } from "lucide-react";
 import type { PasskeyAuth, PasskeyAuthState } from "@evolu/web";
 
 import {
@@ -23,11 +24,11 @@ import {
   Modal,
   dangerButton,
   inputClass,
-  menuItemClass,
   primaryButton,
   secondaryButton,
   warningClass,
 } from "@/components/ui/Dialog";
+import { MenuButton } from "@/components/ui/Menu";
 import toast from "@/lib/toast";
 import { currentPersistence, subscribePersistence } from "@/pwa/persistence";
 import { passkeyErrorKey } from "./passkey-errors";
@@ -38,13 +39,7 @@ export type SecurityDialogKind = "overview" | "phrase" | "passkey" | "restore";
 /** Пункт меню настроек. Окно живёт выше меню: меню закрывается от клика мимо. */
 export function SecurityMenuItem({ onOpen, disabled }: { onOpen: () => void; disabled: boolean }) {
   const t = useTranslations("LocalFirst.security");
-  return (
-    <div className="mt-4 flex flex-col border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button type="button" data-testid="security-open" disabled={disabled} onClick={onOpen} className={menuItemClass}>
-        {t("open")}
-      </button>
-    </div>
-  );
+  return <MenuButton icon={ShieldCheck} label={t("open")} data-testid="security-open" disabled={disabled} onClick={onOpen} />;
 }
 
 /**

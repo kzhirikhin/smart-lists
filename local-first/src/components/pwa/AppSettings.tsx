@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { useTranslations } from "use-intl";
+import { MonitorDown } from "lucide-react";
 
-import { menuItemClass } from "@/components/ui/Dialog";
+import { MenuButton, MenuSection } from "@/components/ui/Menu";
 import { currentInstallOption, promptInstall, subscribeInstall } from "@/pwa/install";
 
 /** Раздел меню настроек про само приложение: установка на устройство. */
@@ -12,21 +13,19 @@ export function AppSettings() {
 
   if (install === "none") return null;
   return (
-    <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <button
-        type="button"
+    <MenuSection>
+      <MenuButton
+        icon={MonitorDown}
+        label={t("install")}
         data-testid="app-install"
         data-mode={install}
         onClick={() => (install === "prompt" ? void promptInstall() : setShowIosHint((shown) => !shown))}
-        className={menuItemClass}
-      >
-        {t("install")}
-      </button>
+      />
       {install === "ios" && showIosHint && (
-        <p data-testid="app-install-ios-hint" className="text-xs text-gray-500 dark:text-zinc-400">
+        <p data-testid="app-install-ios-hint" className="px-2 pb-2 text-xs text-gray-500 dark:text-zinc-400">
           {t("installIosHint")}
         </p>
       )}
-    </div>
+    </MenuSection>
   );
 }
