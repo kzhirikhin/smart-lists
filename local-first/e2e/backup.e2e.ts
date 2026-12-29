@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
+import { buildCloudExport } from "../../src/lib/cloud-export";
 import { expectClean, openApp, visible, watchProblems } from "./helpers";
 
 /**
@@ -205,5 +206,77 @@ test("повторный импорт добавляет новое простр
   await openHarness(page);
   expect(await snapshot(page)).toEqual(before);
   expect(await snapshot(page, importedId)).toEqual(before);
+  expectClean(problems);
+});
+
+test("файл из облачного приложения импортируется с тем же порядком", async ({ page }) => {
+  test.setTimeout(90_000);
+  const problems = await watchProblems(page);
+  const item = (id: string, name: string, parentId: string | null = null) => ({
+    id,
+    parentId,
+    name,
+    note: null,
+    statusText: null,
+    isCompleted: false,
+    status: "NOT_STARTED" as const,
+  });
+  const file = buildCloudExport(
+    [
+      {
+        name: null,
+        isDefault: true,
+        lists: [
+          { id: "old", title: "Старый", note: "к выходным", items: [] },
+          {
+            id: "mid",
+            title: "Покупки",
+            note: null,
+            // Подпункты в выгрузке могут стоять раньше своего пункта.
+            items: [
+              item("s1", "Первый", "milk"),
+              item("bread", "Хлеб"),
+              item("s2", "Второй", "milk"),
+              { ...item("milk", "Молоко"), statusText: "в пути" },
+              { ...item("cheese", "Сыр"), note: "твёрдый", isCompleted: true },
+            ],
+          },
+          { id: "new", title: "Новый", note: null, items: [] },
+        ],
+        groups: [
+          { id: "g2", name: "Работа", listIds: [] },
+          { id: "g1", name: "Быт", listIds: ["old", "mid"] },
+        ],
+      },
+      { name: "Дача", isDefault: false, lists: [{ id: "d", title: "Грядки", note: null, items: [] }], groups: [] },
+    ],
+    new Date(),
+  );
+  if (!file.ok) throw new Error(file.where);
+
+  await openApp(page);
+  await chooseFile(page, file.text);
+  await expect(page.getByTestId("backup-import-space")).toHaveCount(2);
+  await page.getByTestId("backup-import-submit").click();
+  await expect(page.getByTestId("backup-import-dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/s\/[^/]+$/);
+  const importedId = page.url().split("/s/")[1] as string;
+
+  await openHarness(page);
+  const plain = { status: "NOT_STARTED", statusText: null, note: null, sub: false };
+  const imported = await snapshot(page, importedId);
+  expect(imported.groups).toEqual(["Работа", "Быт"]);
+  expect(imported.lists.map((list) => [list.title, list.note, list.groups])).toEqual([
+    ["Новый", null, []],
+    ["Покупки", null, ["Быт"]],
+    ["Старый", "к выходным", ["Быт"]],
+  ]);
+  const items = imported.lists[1]?.items ?? [];
+  expect(items.filter((row) => !row.sub)).toEqual([
+    { ...plain, name: "Хлеб" },
+    { ...plain, name: "Молоко", statusText: "в пути" },
+    { ...plain, name: "Сыр", note: "твёрдый", status: "COMPLETED" },
+  ]);
+  expect(items.filter((row) => row.sub).map((row) => row.name)).toEqual(["Первый", "Второй"]);
   expectClean(problems);
 });

@@ -114,6 +114,14 @@
     "showItemsCounter": "Completed counter",
     "scrollToTop": "\"Back to top\" button"
   },
+  "CloudExport": {
+    "button": "Export to file",
+    "hint": "All your lists for moving to the new app, without attachments. The file has no password: delete it after the move.",
+    "done": "File saved",
+    "failed": "Couldn't create the file. Please try again",
+    "dailyLimit": "You've reached today's action limit. Try again tomorrow",
+    "doesNotFit": "File not created: “{name}” won't fit in the new app. The text is too long or there are too many items. Shorten it and try again"
+  },
   "GroupFilter": {
     "all": "All",
     "newGroupPlaceholder": "Name...",

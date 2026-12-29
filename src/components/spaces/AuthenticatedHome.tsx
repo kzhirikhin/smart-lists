@@ -11,6 +11,7 @@ import ListsSkeleton from "@/components/lists/ListsSkeleton";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import HeaderSettings from "@/components/layout/HeaderSettings";
 import SettingsToggles from "@/components/ui/SettingsToggles";
+import CloudExportButton from "@/components/spaces/CloudExportButton";
 import SpaceSwitcher from "@/components/spaces/SpaceSwitcher";
 import { SpaceProvider } from "@/components/spaces/SpaceContext";
 
@@ -80,7 +81,11 @@ export default async function AuthenticatedHome({
             <div className="w-px h-5 bg-gray-200 dark:bg-zinc-700" />
             <LanguageSwitcher />
             <div className="w-px h-5 bg-gray-200 dark:bg-zinc-700" />
-            <HeaderSettings testId="settings-trigger-desktop"><SettingsToggles /></HeaderSettings>
+            <HeaderSettings testId="settings-trigger-desktop">
+              <SettingsToggles />
+              <div className="h-px bg-gray-100 dark:bg-zinc-800 my-4" />
+              <CloudExportButton />
+            </HeaderSettings>
             <div className="w-px h-5 bg-gray-200 dark:bg-zinc-700" />
             <form action={async () => { "use server"; await signOut(); }}>
               <button className="flex items-center gap-2 text-base text-gray-400 hover:text-red-500 transition-colors cursor-pointer">
@@ -100,6 +105,8 @@ export default async function AuthenticatedHome({
               </div>
               <div className="h-px bg-gray-100 dark:bg-zinc-800 mb-4" />
               <SettingsToggles />
+              <div className="h-px bg-gray-100 dark:bg-zinc-800 my-4" />
+              <CloudExportButton />
               <div className="h-px bg-gray-100 dark:bg-zinc-800 my-4" />
               <form action={async () => { "use server"; await signOut(); }}>
                 <button className="flex items-center gap-3 text-base text-red-500 hover:text-red-600 transition font-medium w-full">

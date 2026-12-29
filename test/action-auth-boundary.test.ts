@@ -103,6 +103,7 @@ describe("граница авторизации Server Actions", () => {
     // Пустой набор сделал бы каждую проверку ниже зелёной впустую.
     expect(actionFiles.sort()).toEqual([
       "attachments.ts",
+      "export.ts",
       "guest.ts",
       "index.ts",
       "insights.ts",

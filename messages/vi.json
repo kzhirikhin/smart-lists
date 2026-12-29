@@ -114,6 +114,14 @@
     "showItemsCounter": "Bộ đếm đã hoàn thành",
     "scrollToTop": "Nút «Lên đầu»"
   },
+  "CloudExport": {
+    "button": "Xuất ra tệp",
+    "hint": "Tất cả danh sách của bạn để chuyển sang ứng dụng mới, không kèm tệp đính kèm. Tệp không có mật khẩu: hãy xóa sau khi chuyển.",
+    "done": "Đã lưu tệp",
+    "failed": "Không thể tạo tệp. Vui lòng thử lại",
+    "dailyLimit": "Bạn đã dùng hết giới hạn thao tác hôm nay. Hãy thử lại vào ngày mai",
+    "doesNotFit": "Chưa tạo được tệp: «{name}» không vừa với ứng dụng mới. Nội dung quá dài hoặc có quá nhiều mục. Hãy rút gọn rồi thử lại"
+  },
   "GroupFilter": {
     "all": "Tất cả",
     "newGroupPlaceholder": "Tên...",

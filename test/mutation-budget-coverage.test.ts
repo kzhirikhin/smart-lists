@@ -82,6 +82,7 @@ describe("полнота суточного бюджета мутаций", () =
     // все проверки ниже стали бы тавтологией на пустом множестве.
     expect(actionFiles.sort()).toEqual([
       "attachments.ts",
+      "export.ts",
       "guest.ts",
       "index.ts",
       "insights.ts",
