@@ -12,6 +12,7 @@ export type Registry = {
   add(ownerId: string): void;
   remove(ownerId: string): void;
   has(ownerId: string): boolean;
+  list(): string[];
   /**
    * Разрешает запись, если владелец в реестре и все вместе укладываются в
    * общий предел. `requiredBytes` — сколько владелец займёт после записи.
@@ -27,6 +28,7 @@ export function openRegistry(path: string, maxTotalBytes: number): Registry {
   const remove = db.prepare("delete from owners where id = ?");
   const find = db.prepare("select 1 from owners where id = ?");
   const others = db.prepare("select coalesce(sum(bytes), 0) as bytes from owners where id <> ?");
+  const all = db.prepare("select id from owners order by id");
   const setBytes = db.prepare("update owners set bytes = ? where id = ?");
   const has = (ownerId: string) => find.get(ownerId) !== undefined;
 
@@ -34,6 +36,7 @@ export function openRegistry(path: string, maxTotalBytes: number): Registry {
     add: (ownerId) => void insert.run(ownerId),
     remove: (ownerId) => void remove.run(ownerId),
     has,
+    list: () => all.all().map((row) => String(row.id)),
     reserve(ownerId, requiredBytes) {
       if (!has(ownerId)) return false;
       if (Number(others.get(ownerId)?.bytes) + requiredBytes > maxTotalBytes) return false;

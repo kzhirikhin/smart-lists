@@ -7,7 +7,7 @@
  * - пускает только владельцев из реестра (`registry.ts`). Evolu проверяет
  *   владельца лишь при подключении, а каждое сообщение может назвать другого.
  *   Поэтому запись проверяется ещё раз, в `isOwnerWithinQuota`;
- * - владельцев добавляет и удаляет приложение, предъявляя ключ доступа. Ключ
+ * - владельцев смотрит, добавляет и удаляет приложение, предъявляя ключ доступа. Ключ
  *   выводится из фразы восстановления, а сервер знает лишь его SHA-256:
  *   утечка настроек сервера доступа не даёт;
  * - удаление владельца стирает его данные с сервера.
@@ -73,10 +73,15 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
     return timingSafeEqual(createHash("sha256").update(token).digest(), accessHash);
   }
 
-  async function handle(request: IncomingMessage): Promise<number> {
+  async function handle(request: IncomingMessage): Promise<number | string[]> {
     const path = request.url ?? "";
     if (path === "/health" && request.method === "GET") {
       return (await fetch(`http://127.0.0.1:${relay.port}/health`, { method: "HEAD" })).status;
+    }
+    if (path === "/owners") {
+      if (request.method === "OPTIONS") return 204;
+      if (!hasAccess(request)) return 401;
+      return request.method === "GET" ? registry.list() : 405;
     }
     const rawOwnerId = OWNER_PATH.exec(path)?.[1];
     if (rawOwnerId === undefined) return 404;
@@ -106,7 +111,10 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
     request.resume();
     if (request.headers.origin === config.allowedOrigin) allowOrigin(response, config.allowedOrigin);
     handle(request).then(
-      (status) => response.writeHead(status).end(),
+      (result) =>
+        typeof result === "number"
+          ? response.writeHead(result).end()
+          : response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(result)),
       (error: unknown) => {
         console.error("request failed", error);
         response.writeHead(500).end();
@@ -139,7 +147,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
 
 function allowOrigin(response: ServerResponse, origin: string): void {
   response.setHeader("access-control-allow-origin", origin);
-  response.setHeader("access-control-allow-methods", "PUT, DELETE");
+  response.setHeader("access-control-allow-methods", "GET, PUT, DELETE");
   response.setHeader("access-control-allow-headers", "authorization");
   response.setHeader("access-control-max-age", "86400");
   response.setHeader("vary", "origin");

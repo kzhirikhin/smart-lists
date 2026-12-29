@@ -41,17 +41,22 @@ export default function SettingsToggles() {
   );
 }
 
-function SettingToggle({
+export function SettingToggle({
   label,
   checked,
   onChange,
   testId,
+  id,
+  disabled = false,
 }: {
   label: string;
   checked: boolean;
   onChange: () => void;
   /** Стабильный якорь для E2E: подписи переводятся, тумблеры — нет. */
   testId: string;
+  /** Что переключается, когда таких тумблеров несколько. */
+  id?: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
@@ -59,8 +64,11 @@ function SettingToggle({
       <button
         type="button"
         data-testid={testId}
+        data-id={id}
+        aria-label={label}
+        disabled={disabled}
         onClick={onChange}
-        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none ${
+        className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${
           checked ? "bg-gray-800 dark:bg-zinc-200" : "bg-gray-200 dark:bg-zinc-700"
         }`}
         role="switch"

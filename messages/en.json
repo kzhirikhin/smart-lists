@@ -356,7 +356,8 @@
       "emptyAllConfirm": "Empty",
       "emptied": "Trash emptied",
       "emptiedPending": "Trash emptied. The leftovers will be erased at the next start",
-      "changedMeanwhile": "Your lists changed in another tab. Try again"
+      "changedMeanwhile": "Your lists changed in another tab. Try again",
+      "offline": "This space is synced, so emptying the trash needs a connection. Check the internet and whether sync is paused."
     },
     "noteHistory": {
       "open": "History",
@@ -459,13 +460,13 @@
         "unknown": "Couldn't reach the passkey. Try again."
       },
       "restoreTitle": "Restore from phrase",
-      "restoreAbout": "If you lost the passkey, bring your lists back with the 24 words you wrote down.",
+      "restoreAbout": "Bring your lists back with the 24 words you wrote down: on a new device or if you lost the passkey.",
       "restoreHint": "Enter the 24 words separated by spaces or new lines.",
       "restorePhraseLabel": "Recovery phrase",
       "restoreSubmit": "Continue",
       "restoreInvalid": "This isn't a recovery phrase: check the words and their order.",
       "restoreSame": "This is the phrase of your current data, so there's nothing to restore.",
-      "restoreWarning": "All current data on this device will be deleted and replaced with this phrase's data. Save a backup first if you need one. Data from another device appears only once sync is turned on.",
+      "restoreWarning": "All current data on this device will be deleted and replaced with this phrase's data. Save a backup first if you need one. Synced lists will appear on their own once there is a connection.",
       "restoreConfirm": "Replace data",
       "restored": "Data restored from phrase",
       "lockTitle": "Your data is protected",
@@ -478,6 +479,30 @@
       "offerLater": "Not now",
       "offerAccept": "Protect",
       "switching": "Please wait, moving your data…"
+    },
+    "sync": {
+      "open": "Sync",
+      "intro": "The spaces you choose stay the same on all your devices. The server keeps them encrypted and can't read them. For other spaces it keeps only the name, also encrypted.",
+      "pause": "Pause on this device",
+      "status": {
+        "paused": "Paused. Changes will be sent when you resume.",
+        "syncing": "Updating…",
+        "synced": "Everything is sent",
+        "offline": "No connection. Changes will be sent when it's back.",
+        "refused": "The server doesn't accept this device.",
+        "full": "The server is out of space. New changes stay only on this device.",
+        "failed": "Couldn't update the lists. Try restarting the app."
+      },
+      "codeHint": "If your lists already sync on another device, enter its recovery phrase here. If you're setting up the server for the first time, add this code to its settings:",
+      "otherDevice": "To open your lists on another device, enter the recovery phrase there: “Data protection → Restore from phrase”.",
+      "offTitle": "Turn off sync for “{name}”?",
+      "offBody": "The copy on the server will be erased. The lists stay on your devices but will no longer update each other.",
+      "offConfirm": "Turn off",
+      "cancel": "Cancel",
+      "close": "Close",
+      "saveFailed": "Couldn't save",
+      "hintOn": "Sync is on",
+      "hintPaused": "Sync is paused"
     }
   }
 }

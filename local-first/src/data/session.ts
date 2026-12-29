@@ -4,6 +4,7 @@
  * а смена защиты или восстановление по фразе подменяют её целиком.
  */
 
+import type { Mnemonic } from "@evolu/common";
 import type { PasskeyAuth } from "@evolu/web";
 
 import {
@@ -11,17 +12,28 @@ import {
   hasPasskeyProtection,
   openDatabase,
   openProtectedDatabase,
+  restoreFromPhrase,
   type Database,
 } from "./database";
 import { createSpacesStore, type SpacesStore } from "./store";
 import { refreshPersistence } from "@/pwa/persistence";
+import { syncServerUrl } from "@/sync/config";
+import { writeDeviceSync } from "@/sync/device";
+import { createSync, type Sync } from "@/sync/engine";
 
 export type Session =
   | { state: "opening" }
   | { state: "failed" }
   | { state: "locked"; auth: PasskeyAuth }
   | { state: "switching" }
-  | { state: "ready"; db: Database; spaces: SpacesStore; generation: number };
+  | {
+      state: "ready";
+      db: Database;
+      spaces: SpacesStore;
+      /** null — сборка без адреса сервера: синхронизации нет вовсе. */
+      sync: Sync | null;
+      generation: number;
+    };
 
 let session: Session = { state: "opening" };
 const listeners = new Set<() => void>();
@@ -51,8 +63,10 @@ function ready(db: Database) {
   const spaces = createSpacesStore(db);
   void spaces.purgeExpired().catch(() => undefined);
   void refreshPersistence().catch(() => undefined);
+  const url = syncServerUrl();
+  const sync = url === null ? null : createSync(db, spaces, url);
   generation += 1;
-  set({ state: "ready", db, spaces, generation });
+  set({ state: "ready", db, spaces, sync, generation });
 }
 
 /**
@@ -108,6 +122,18 @@ export async function unlockSession(): Promise<void> {
 }
 
 /**
+ * Восстановление по фразе. Синхронизацию для неё могли включить на другом
+ * устройстве; новое устройство узнаёт об этом само, спросив сервер.
+ */
+export function restoreSession(mnemonic: Mnemonic): Promise<Database | null> {
+  return replaceDatabase(async (current) => {
+    const next = await restoreFromPhrase(current, mnemonic);
+    if (syncServerUrl() !== null) writeDeviceSync(next.appOwner.id, { mode: "checking", paused: false });
+    return next;
+  });
+}
+
+/**
  * Замена базы вкладки: включение и отключение passkey, восстановление по
  * фразе. Пока идёт замена, интерфейс показывает ожидание: прежний экземпляр
  * может быть уже закрыт.
@@ -121,7 +147,8 @@ export async function replaceDatabase(
   { lockOthersFirst = false }: { lockOthersFirst?: boolean } = {},
 ): Promise<Database | null> {
   if (session.state !== "ready") return null;
-  const { db } = session;
+  const { db, sync } = session;
+  sync?.dispose();
   set({ state: "switching" });
   if (lockOthersFirst) channel?.postMessage("changed");
   try {

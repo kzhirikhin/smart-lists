@@ -23,6 +23,7 @@
 import {
   DateIso,
   NonEmptyTrimmedString,
+  SqliteBoolean,
   String,
   id,
   maxLength,
@@ -55,6 +56,8 @@ export const OrderKey = maxLength(200)(NonEmptyTrimmedString);
 export const NoteRev = maxLength(40)(String);
 /** Ключ, из которого выводится владелец пространства. */
 export const ShardKey = maxLength(40)(NonEmptyTrimmedString);
+/** Какие правки попали в копию при очистке корзины; формат — в `edits-seen.ts`. */
+export const EditsSeen = maxLength(16_000)(String);
 
 export const ITEM_STATUSES = ["NOT_STARTED", "IN_PROGRESS", "DEFERRED", "COMPLETED"] as const;
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
@@ -66,6 +69,10 @@ export const Schema = {
     name: SpaceName,
     shardKey: ShardKey,
     trashedAt: nullOr(DateIso),
+    /** Включена ли синхронизация. Общая для всех устройств с этой фразой. */
+    synced: nullOr(SqliteBoolean),
+    /** Только у удалённой строки, списывающей прежнего владельца. */
+    seen: nullOr(EditsSeen),
   },
   list: {
     id: ListId,
