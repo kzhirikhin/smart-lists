@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
 
 const workflow = read(".github/workflows/deploy-relay.yml");
+const check = read(".github/workflows/check-relay.yml");
 const fly = read("relay/fly.toml");
 const dockerfile = read("relay/Dockerfile");
 
@@ -49,6 +50,17 @@ describe("выкладка сервера синхронизации", () => {
   });
 });
 
+describe("проверка, что сервер синхронизации отвечает", () => {
+  it("идёт по расписанию на адрес из приложения, без секретов и прав", () => {
+    const address = /SYNC_SERVER_URL = "(.+)"/.exec(read("local-first/src/sync/config.ts"))?.[1];
+    expect(address).toMatch(/^https:/);
+    expect(check).toContain(`${address}/health`);
+    expect(check).toMatch(/^ {4}- cron: '\d+ \*\/6 \* \* \*'$/m);
+    expect(check).toContain("permissions: {}\n");
+    expect(check).not.toMatch(/secrets\.|uses:|environment:/);
+  });
+});
+
 describe("настройки сервера синхронизации", () => {
   it("без кода владельца сервер закрыт, а код в репозитории не лежит", () => {
     expect(/RELAY_ACCESS_HASH = "(.*)"/.exec(fly)?.[1]).toBe("0".repeat(64));
@@ -56,6 +68,15 @@ describe("настройки сервера синхронизации", () => {
 
   it("снимков диска нет: стёртое не остаётся в копиях", () => {
     expect(fly).toMatch(/^ {2}scheduled_snapshots = false$/m);
+  });
+
+  it("выключенный сервер сам не включается, предел трафика задан", () => {
+    // Программа, которая сама закончила работу, остаётся выключенной…
+    expect(fly).toMatch(/^\[\[restart\]\]\n {2}policy = "on-failure"$/m);
+    // …и чужой запрос её не будит.
+    expect(fly).toMatch(/^ {2}auto_start_machines = false$/m);
+    expect(fly).not.toContain("min_machines_running");
+    expect(fly).toMatch(/^ {2}RELAY_MAX_MONTHLY_TRAFFIC_BYTES = "21474836480"$/m);
   });
 
   it("наружу — только HTTPS, адрес устройства берётся у прокси Fly", () => {

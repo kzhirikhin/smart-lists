@@ -1,0 +1,29 @@
+name: Check Sync Server
+
+# Сервер синхронизации может выключиться сам: предел трафика, сбой у хостинга.
+# О штатной остановке Fly.io не пишет, поэтому спрашиваем сами. Красный прогон —
+# это письмо от GitHub владельцу репозитория. Что делать дальше и как отключить
+# проверку — docs/sync-server.md.
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Адрес тот же, что у приложения: заодно проверяются DNS и сертификат.
+      # Повторы — около пяти минут, чтобы выкладка или обрыв сети не слали писем.
+      - name: Check server
+        run: |
+          curl --silent --show-error --fail --output /dev/null \
+            --max-time 20 --retry 10 --retry-all-errors --retry-delay 30 \
+            https://sync.eavelamp.com/health || {
+            echo "::error::Сервер синхронизации не отвечает. Списки на устройствах целы. Что делать — docs/sync-server.md"
+            exit 1
+          }

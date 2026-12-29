@@ -48,4 +48,13 @@ docker rm "$container" >/dev/null
 start
 expect "владелец после перезапуска" \
   "$(curl --silent --header "authorization: Bearer $token" "$url/owners")" "[\"$owner\"]"
+docker rm --force "$container" >/dev/null
+
+# На пределе трафика сервер выходит сам и без ошибки: с другим кодом хостинг
+# запустил бы его снова.
+container="$(docker run --detach --memory 256m --publish 127.0.0.1::4000 \
+  --env RELAY_ACCESS_HASH="$hash" --env RELAY_MAX_MONTHLY_TRAFFIC_BYTES=1 "$image")"
+url="http://$(docker port "$container" 4000/tcp)"
+curl --silent --output /dev/null --retry 20 --retry-all-errors --retry-delay 1 "$url/health"
+expect "остановка на пределе трафика" "$(timeout 20 docker wait "$container")" 0
 echo "Образ работает"

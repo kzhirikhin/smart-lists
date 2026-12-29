@@ -66,6 +66,8 @@ export async function startTestServer(options: Partial<SyncServerConfig> = {}): 
       maxTotalBytes: 1024 * 1024,
       clientIpHeader: null,
       requestsPerMinute: 10_000,
+      maxMonthlyTrafficBytes: 1024 ** 3,
+      onTrafficLimit: () => {},
       logOutput: { write: (entry) => void log.push(entry) },
       ...options,
     });
