@@ -34,8 +34,8 @@ type ConfirmModalProps = {
 /**
  * Переиспользуемый модал подтверждения.
  *
- * Рендерит overlay с диалоговым окном. Клик по overlay закрывает модал.
- * Клик внутри диалога не всплывает на overlay (stopPropagation).
+ * Рендерит overlay с диалоговым окном. Клик по overlay ничего не делает:
+ * закрывают только кнопки и клавиатура.
  *
  * Клавиатурная поддержка (Esc/Enter) реализована снаружи — в ListsContainer,
  * где есть доступ к контексту конкретного действия.
@@ -46,7 +46,7 @@ type ConfirmModalProps = {
  * @param cancelLabel - Метка кнопки отмены.
  * @param isConfirming - Блокирует кнопку подтверждения во время запроса.
  * @param onConfirm - Вызывается при клике на кнопку подтверждения.
- * @param onCancel - Вызывается при клике на overlay или кнопку отмены.
+ * @param onCancel - Вызывается при клике на кнопку отмены.
  */
 export default function ConfirmModal({
   title,
@@ -60,14 +60,12 @@ export default function ConfirmModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 p-4"
-      onClick={onCancel}
     >
       <div
         className="w-full max-w-md rounded-xl bg-white dark:bg-zinc-800 dark:border dark:border-zinc-700 p-5 shadow-lg dark:shadow-2xl dark:shadow-black/70"
         role="dialog"
         aria-modal="true"
         data-testid="confirm-modal"
-        onClick={(e) => e.stopPropagation()}
       >
         <h3 className="text-lg font-semibold mb-2">{title}</h3>
         <p className="text-sm text-gray-600 dark:text-zinc-400 mb-5">{body}</p>

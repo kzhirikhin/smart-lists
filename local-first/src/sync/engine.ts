@@ -28,6 +28,7 @@ import type { SpaceInfo, SpacesStore } from "@/data/store";
 
 import { accessToken, serverCode } from "./access";
 import { DEVICE_SYNC_KEY, readDeviceSync, writeDeviceSync, type DeviceSync, type SyncMode } from "./device";
+import { createCode, sealPhrase } from "./pairing";
 import { createSyncServer, SyncServerError } from "./server";
 
 export type SyncStatus = "off" | "paused" | "syncing" | "synced" | "offline" | "refused" | "full" | "failed";
@@ -45,9 +46,23 @@ export type Sync = {
   readonly serverCode: string;
   setSynced(spaceId: string, synced: boolean): Promise<boolean>;
   setPaused(paused: boolean): void;
+  /** Спрашивает сервер заново: не включена ли уже синхронизация этой фразы. */
+  recheck(): void;
+  /** Код, по которому второе устройство получит фразу. */
+  offerPairing(): Promise<Pairing>;
   /** Выгружает новую копию пространства до переключения; см. `emptyTrash`. */
   uploadOwner(space: SpaceInfo): Promise<boolean>;
   dispose(): void;
+};
+
+/** Показанный код подключения. */
+export type Pairing = {
+  readonly code: string;
+  readonly expiresAt: number;
+  /** false — фразу забрали или срок вышел. */
+  isWaiting(): Promise<boolean>;
+  /** Код больше не показывают: он перестаёт действовать. */
+  cancel(): Promise<void>;
 };
 
 /** Проходы идут по одному на все вкладки. */
@@ -281,6 +296,24 @@ export function createSync(db: Database, spaces: SpacesStore, url: string): Sync
     setPaused(paused) {
       setDevice({ ...device, paused });
       schedule(0);
+    },
+
+    recheck() {
+      setDevice({ mode: "checking", paused: false });
+      schedule(0);
+    },
+
+    async offerPairing() {
+      const code = createCode();
+      const phrase = await sealPhrase(code, appOwner.mnemonic);
+      const { expiresInSeconds } = await server.offer(phrase);
+      return {
+        code,
+        expiresAt: Date.now() + expiresInSeconds * 1_000,
+        isWaiting: () => server.isOffered(phrase.id),
+        // Не дошло — не страшно: код истечёт сам.
+        cancel: () => server.withdraw(phrase.id).catch(() => undefined),
+      };
     },
 
     async uploadOwner({ owner }) {

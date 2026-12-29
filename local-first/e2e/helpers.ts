@@ -165,3 +165,21 @@ export async function reloadSaved(page: Page): Promise<void> {
   await page.reload();
   await expect(visible(page, "create-list-form")).toBeVisible();
 }
+
+/** Создаёт пространство через переключатель и ждёт, когда оно откроется. */
+export async function createSpace(page: Page, name: string): Promise<string> {
+  await visible(page, "space-switcher-trigger").click();
+  await visible(page, "space-create-open").click();
+  await visible(page, "space-name-input").fill(name);
+  await visible(page, "space-name-save").click();
+  await expect(visible(page, "space-current-name")).toHaveText(name);
+  const id = currentSpaceId(page);
+  await spaceShown(page, id);
+  return id;
+}
+
+export function currentSpaceId(page: Page): string {
+  const match = /^\/s\/([^/]+)$/.exec(new URL(page.url()).pathname);
+  if (!match?.[1]) throw new Error(`Адрес без пространства: ${page.url()}`);
+  return match[1];
+}

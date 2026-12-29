@@ -42,6 +42,12 @@ describe("выкладка сервера синхронизации", () => {
     expect(deployJob.slice(0, deployJob.indexOf("steps:"))).not.toContain("secrets.");
   });
 
+  it("включает машину, остановленную пределом трафика", () => {
+    const deploy = deployJob.slice(deployJob.indexOf("name: Deploy"));
+    expect(deploy.indexOf(" deploy --config")).toBeLessThan(deploy.indexOf('select(.state == "stopped")'));
+    expect(deploy).toMatch(/machine start --config relay\/fly\.toml --wait "\$machine"/);
+  });
+
   it("чужие образы закреплены по содержимому", () => {
     expect(deployJob).toMatch(/FLYCTL_IMAGE: flyio\/flyctl:v[\d.]+@sha256:[0-9a-f]{64}$/m);
     const bases = [...dockerfile.matchAll(/^FROM (\S+)/gm)].map((match) => match[1]);

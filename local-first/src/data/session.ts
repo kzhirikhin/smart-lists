@@ -4,7 +4,7 @@
  * а смена защиты или восстановление по фразе подменяют её целиком.
  */
 
-import type { Mnemonic } from "@evolu/common";
+import { createAppOwner, mnemonicToOwnerSecret, type Mnemonic } from "@evolu/common";
 import type { PasskeyAuth } from "@evolu/web";
 
 import {
@@ -17,9 +17,12 @@ import {
 } from "./database";
 import { createSpacesStore, type SpacesStore } from "./store";
 import { refreshPersistence } from "@/pwa/persistence";
+import { accessToken } from "@/sync/access";
 import { syncServerUrl } from "@/sync/config";
 import { writeDeviceSync } from "@/sync/device";
 import { createSync, type Sync } from "@/sync/engine";
+import { openPhrase } from "@/sync/pairing";
+import { createSyncServer, SyncServerError, takeOffer } from "@/sync/server";
 
 export type Session =
   | { state: "opening" }
@@ -131,6 +134,39 @@ export function restoreSession(mnemonic: Mnemonic): Promise<Database | null> {
     if (syncServerUrl() !== null) writeDeviceSync(next.appOwner.id, { mode: "checking", paused: false });
     return next;
   });
+}
+
+export type SyncSource = { readonly code: string } | { readonly mnemonic: Mnemonic };
+export type FindSyncError = "wrongCode" | "nothingThere" | "offline" | "failed";
+
+/**
+ * Находит на сервере списки, к которым подключают это устройство: по коду с
+ * другого устройства или по фразе. Здешние списки потом заменяются, поэтому
+ * сервер спрашивают до замены: под правильной, но не той фразой там пусто, и
+ * человек остался бы вовсе без списков.
+ */
+export async function findSync(source: SyncSource): Promise<{ mnemonic: Mnemonic } | { error: FindSyncError }> {
+  const url = syncServerUrl();
+  if (url === null) return { error: "failed" };
+  try {
+    const mnemonic = "code" in source ? await openPhrase(source.code, (id) => takeOffer(url, id)) : source.mnemonic;
+    if (mnemonic === null) return { error: "wrongCode" };
+    const appOwner = createAppOwner(mnemonicToOwnerSecret(mnemonic));
+    const onServer = await createSyncServer(url, accessToken(appOwner)).list();
+    return onServer.has(appOwner.id) ? { mnemonic } : { error: "nothingThere" };
+  } catch (error) {
+    if (!(error instanceof SyncServerError)) return { error: "failed" };
+    return { error: error.reason === "refused" ? "nothingThere" : "offline" };
+  }
+}
+
+/** Подключает устройство к найденным спискам; null — не получилось. */
+export async function joinSync(mnemonic: Mnemonic): Promise<Database | null> {
+  if (session.state !== "ready") return null;
+  if (session.db.appOwner.mnemonic !== mnemonic) return restoreSession(mnemonic);
+  // Фраза и так здешняя: заменять нечего, достаточно снова спросить сервер.
+  session.sync?.recheck();
+  return session.db;
 }
 
 /**

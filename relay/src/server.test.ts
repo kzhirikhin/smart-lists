@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 
 import { installPolyfills } from "@evolu/common/polyfills";
@@ -147,6 +148,76 @@ describe("обмен", () => {
     assert.match(log, /owner added/);
     assert.match(log, /owner deleted/);
     for (const secret of [owner.id, server.token, "Secret item"]) assert.ok(!log.includes(secret));
+  });
+});
+
+describe("подключение устройства по коду", () => {
+  let server: TestServer;
+  before(async () => void (server = await startTestServer()));
+  after(() => server.close());
+
+  const newId = () => randomBytes(16).toString("hex");
+  const newSealed = () => randomBytes(72).toString("hex");
+  const access = () => ({ authorization: `Bearer ${server.token}` });
+  const waiting = async (id: string) =>
+    ((await (await server.request("GET", `/pairing/${id}`, access())).json()) as { waiting: boolean }).waiting;
+
+  test("оставить, проверить и отменить можно только с ключом, забрать — без него и один раз", async () => {
+    const [path, sealed] = [`/pairing/${newId()}`, newSealed()];
+    for (const method of ["PUT", "GET", "DELETE"]) {
+      const response = await server.request(method, path, { authorization: "Bearer wrong" }, method === "PUT" ? sealed : undefined);
+      assert.equal(response.status, 401, method);
+    }
+    assert.equal((await server.request("POST", path)).status, 404);
+    const created = await server.request("PUT", path, access(), sealed);
+    assert.deepEqual(await created.json(), { expiresInSeconds: 300 });
+    assert.ok(await waiting(path.slice("/pairing/".length)));
+
+    const taken = await server.request("POST", path);
+    assert.equal(taken.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await taken.json(), { sealed });
+    assert.equal((await server.request("POST", path)).status, 404);
+    assert.ok(!(await waiting(path.slice("/pairing/".length))));
+  });
+
+  test("отменённый код не действует", async () => {
+    const path = `/pairing/${newId()}`;
+    await server.request("PUT", path, access(), newSealed());
+    assert.equal((await server.request("DELETE", path, access())).status, 204);
+    assert.equal((await server.request("POST", path)).status, 404);
+  });
+
+  test("сервер не хранит ничего, кроме шифртекста точной длины", async () => {
+    const path = `/pairing/${newId()}`;
+    for (const body of [undefined, "", "hello", newSealed().slice(1), `${newSealed()}0`, "a".repeat(100_000)]) {
+      assert.equal((await server.request("PUT", path, access(), body)).status, 400);
+    }
+    assert.equal((await server.request("POST", path)).status, 404);
+    for (const id of ["", "abc", newId().slice(1), `${newId()}/x`, newId().toUpperCase().replace(/[0-9]/g, "A")]) {
+      assert.equal((await server.request("PUT", `/pairing/${id}`, access(), newSealed())).status, 404, id);
+    }
+    assert.equal((await server.request("PATCH", path, access())).status, 405);
+  });
+
+  test("на диск и в журнал не попадает ни шифртекст, ни номер ячейки, а перезапуск их забывает", async () => {
+    const [id, sealed] = [newId(), newSealed()];
+    await server.request("PUT", `/pairing/${id}`, access(), sealed);
+    for (const secret of [id, sealed, Buffer.from(id, "hex"), Buffer.from(sealed, "hex")]) {
+      assert.ok(!server.readFiles().includes(secret));
+    }
+    await server.restart();
+    assert.equal((await server.request("POST", `/pairing/${id}`)).status, 404);
+    const log = JSON.stringify(server.log);
+    assert.match(log, /pairing created/);
+    assert.match(log, /pairing used/);
+    assert.ok(!log.includes(id));
+    assert.ok(!log.includes(sealed));
+  });
+
+  test("браузеру разрешены все нужные методы", async () => {
+    const preflight = await server.request("OPTIONS", `/pairing/${newId()}`, { origin: "https://any.example" });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-methods"), "GET, PUT, POST, DELETE");
   });
 });
 

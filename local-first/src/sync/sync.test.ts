@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accessToken, serverCode } from "./access";
 import { SYNC_SERVER_URL, syncServerUrl } from "./config";
 import { readDeviceSync, readPendingOwner, writeDeviceSync, writePendingOwner } from "./device";
-import { createSyncServer } from "./server";
+import { createSyncServer, takeOffer } from "./server";
 
 const newOwner = () => createAppOwner(createOwnerSecret({ randomBytes: createRandomBytes() }));
 
@@ -108,5 +108,35 @@ describe("запросы к серверу", () => {
       reply(200, body);
       await expect(server.list()).rejects.toMatchObject({ reason: "offline" });
     }
+  });
+
+  it("фразу для второго устройства забирает без ключа доступа", async () => {
+    const fetchMock = reply(200, '{"sealed":"00"}');
+    expect(await takeOffer("https://sync.example", "cell")).toBe("00");
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(String(url)).toBe("https://sync.example/pairing/cell");
+    expect(init).toMatchObject({ method: "POST", credentials: "omit", cache: "no-store" });
+    expect(init?.headers).toBeUndefined();
+  });
+
+  it("неверный код отличает от сервера, который не ответил или ещё не умеет передавать фразу", async () => {
+    reply(404);
+    expect(await takeOffer("https://sync.example", "cell")).toBeNull();
+    await expect(server.offer({ id: "cell", sealed: "00" })).rejects.toMatchObject({ reason: "offline" });
+    for (const [status, body] of [[429, ""], [200, "<html>"], [200, '{"sealed":1}']] as const) {
+      reply(status, body);
+      await expect(takeOffer("https://sync.example", "cell")).rejects.toMatchObject({ reason: "offline" });
+    }
+  });
+
+  it("код считается использованным только по прямому ответу сервера", async () => {
+    reply(200, '{"waiting":true}');
+    expect(await server.isOffered("cell")).toBe(true);
+    reply(200, '{"waiting":false}');
+    expect(await server.isOffered("cell")).toBe(false);
+    reply(200, "<html>");
+    expect(await server.isOffered("cell")).toBe(true);
+    reply(200, '{"expiresInSeconds":300}');
+    expect(await server.offer({ id: "cell", sealed: "00" })).toEqual({ expiresInSeconds: 300 });
   });
 });
