@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { SYNC_SERVER_URL } from "./sync/config";
+
 /**
  * Контракт заголовков из `vercel.json`. E2E проверяет, что под этой политикой
  * нет нарушений, но не заметит её ослабления: с `'unsafe-inline'` тесты тоже
@@ -42,11 +44,12 @@ describe("Content-Security-Policy", () => {
     expect(csp.get("style-src")).toEqual(["'self'"]);
   });
 
-  it("воркеры и запросы — только к своему origin", () => {
-    // Синхронизации пока нет: connect-src нужен только для загрузки wasm.
-    // Появление relay расширит его ровно одним адресом.
+  it("воркеры — только свои, запросы — к своему origin и серверу синхронизации", () => {
+    // Ровно один внешний адрес: любой другой дал бы чужому скрипту, если он
+    // всё же выполнится, куда отправить расшифрованные данные.
     expect(csp.get("worker-src")).toEqual(["'self'"]);
-    expect(csp.get("connect-src")).toEqual(["'self'"]);
+    expect(csp.get("connect-src")).toEqual(["'self'", SYNC_SERVER_URL, SYNC_SERVER_URL.replace(/^https:/, "wss:")]);
+    expect(SYNC_SERVER_URL).toMatch(/^https:\/\/[a-z.]+$/);
   });
 
   it("не содержит послаблений ни в одной директиве", () => {

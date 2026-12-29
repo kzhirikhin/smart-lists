@@ -35,8 +35,6 @@ import { startSyncServer, type SyncServer, type SyncServerConfig } from "./serve
 // выполняется в своём процессе, поэтому смена каталога никому не мешает.
 process.chdir(mkdtempSync(join(tmpdir(), "relay-")));
 
-export const ORIGIN = "https://lists.example";
-
 // Метка времени записи служит и её ключом, поэтому не должна повторяться даже
 // у разных устройств.
 let millis = Date.now();
@@ -65,8 +63,9 @@ export async function startTestServer(options: Partial<SyncServerConfig> = {}): 
       port: 0,
       name,
       accessHash: createHash("sha256").update(token).digest("hex"),
-      allowedOrigin: ORIGIN,
       maxTotalBytes: 1024 * 1024,
+      clientIpHeader: null,
+      requestsPerMinute: 10_000,
       logOutput: { write: (entry) => void log.push(entry) },
       ...options,
     });

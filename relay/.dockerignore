@@ -1,0 +1,7 @@
+# В образ попадает только перечисленное ниже.
+*
+!package.json
+!package-lock.json
+!src
+src/*.test.ts
+src/testing.ts

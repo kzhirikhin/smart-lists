@@ -9,15 +9,16 @@ export function readConfig(env: Record<string, string | undefined>): Omit<SyncSe
   if (!/^[0-9a-f]{64}$/.test(accessHash)) {
     throw new Error("RELAY_ACCESS_HASH: нужен код сервера из приложения, 64 символа 0-9 и a-f");
   }
-  const allowedOrigin = env.RELAY_ALLOWED_ORIGIN ?? "";
-  if (!URL.canParse(allowedOrigin) || new URL(allowedOrigin).origin !== allowedOrigin) {
-    throw new Error("RELAY_ALLOWED_ORIGIN: нужен адрес приложения без пути, например https://example.com");
+  const clientIpHeader = env.RELAY_CLIENT_IP_HEADER ?? null;
+  if (clientIpHeader !== null && !/^[a-z0-9-]+$/.test(clientIpHeader)) {
+    throw new Error("RELAY_CLIENT_IP_HEADER: нужно имя заголовка строчными буквами");
   }
   return {
     accessHash,
-    allowedOrigin,
+    clientIpHeader,
     port: integer("PORT", env.PORT, 4000, 1, 65_535),
     maxTotalBytes: integer("RELAY_MAX_TOTAL_BYTES", env.RELAY_MAX_TOTAL_BYTES, GIB, 1, 1024 * GIB),
+    requestsPerMinute: integer("RELAY_REQUESTS_PER_MINUTE", env.RELAY_REQUESTS_PER_MINUTE, 300, 1, 1_000_000),
   };
 }
 

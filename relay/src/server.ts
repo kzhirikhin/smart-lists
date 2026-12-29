@@ -25,6 +25,7 @@ import type { Duplex } from "node:stream";
 import { createConsole, createRun, Name, OwnerId, Port, type ConsoleOutput } from "@evolu/common";
 import { createRelay, createRelayDeps } from "@evolu/nodejs";
 
+import { clientAddress, createRateLimit } from "./rate-limit.ts";
 import { openRegistry } from "./registry.ts";
 
 export type SyncServerConfig = {
@@ -34,10 +35,12 @@ export type SyncServerConfig = {
   readonly name: string;
   /** SHA-256 ключа доступа, 64 шестнадцатеричных символа. */
   readonly accessHash: string;
-  /** Адрес приложения, которому браузер разрешит обращаться к `/owners`. */
-  readonly allowedOrigin: string;
   /** Предел на данные всех владельцев вместе. */
   readonly maxTotalBytes: number;
+  /** Заголовок с адресом устройства, который ставит прокси; null — прокси нет. */
+  readonly clientIpHeader: string | null;
+  /** Предел запросов и подключений с одного адреса в минуту. */
+  readonly requestsPerMinute: number;
   /** Куда писать журнал; по умолчанию — в консоль. Нужно тестам. */
   readonly logOutput?: ConsoleOutput;
 };
@@ -57,6 +60,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   // задан здесь и настройкой не меняется.
   const console = createConsole({ level: "info", ...(config.logOutput && { output: config.logOutput }) });
   const registry = openRegistry(`${config.name}-owners.db`, config.maxTotalBytes);
+  const allowRequest = createRateLimit(config.requestsPerMinute);
   const run = createRun({ ...createRelayDeps(), console });
   const relay = await run.ok(
     createRelay({
@@ -109,7 +113,11 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
 
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 10_000 }, (request, response) => {
     request.resume();
-    if (request.headers.origin === config.allowedOrigin) allowOrigin(response, config.allowedOrigin);
+    allowAnyOrigin(response);
+    if (!allowRequest(clientAddress(request, config.clientIpHeader))) {
+      response.writeHead(429).end();
+      return;
+    }
     handle(request).then(
       (result) =>
         typeof result === "number"
@@ -124,6 +132,11 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   server.maxConnections = MAX_CONNECTIONS;
   const tunnels = new Set<Duplex>();
   server.on("upgrade", (request, client, head) => {
+    if (!allowRequest(clientAddress(request, config.clientIpHeader))) {
+      client.on("error", () => client.destroy());
+      client.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+      return;
+    }
     tunnels.add(client);
     client.once("close", () => tunnels.delete(client));
     tunnel(request, client, head, relay.port);
@@ -145,12 +158,16 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   };
 }
 
-function allowOrigin(response: ServerResponse, origin: string): void {
-  response.setHeader("access-control-allow-origin", origin);
+/**
+ * Браузер пускает к `/owners` страницы с любого адреса. Защищает ключ в
+ * заголовке: cookie здесь нет, и чужой странице предъявить нечего. Зато адрес
+ * приложения может меняться без правки сервера.
+ */
+function allowAnyOrigin(response: ServerResponse): void {
+  response.setHeader("access-control-allow-origin", "*");
   response.setHeader("access-control-allow-methods", "GET, PUT, DELETE");
   response.setHeader("access-control-allow-headers", "authorization");
   response.setHeader("access-control-max-age", "86400");
-  response.setHeader("vary", "origin");
 }
 
 /** Повторяет запрос на WebSocket внутреннему relay и соединяет два сокета. */

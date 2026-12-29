@@ -3,7 +3,7 @@ import { after, before, describe, test } from "node:test";
 
 import { installPolyfills } from "@evolu/common/polyfills";
 
-import { connectDevice, createTestOwner, ORIGIN, startTestServer, waitFor, type TestServer } from "./testing.ts";
+import { connectDevice, createTestOwner, startTestServer, waitFor, type TestServer } from "./testing.ts";
 
 installPolyfills();
 
@@ -46,14 +46,16 @@ describe("доступ", () => {
     }
   });
 
-  test("браузер пустит к /owners только страницу приложения", async () => {
+  test("браузеру разрешён только заголовок с ключом, а без ключа ответа нет", async () => {
     const path = `/owners/${createTestOwner().id}`;
-    const own = await server.request("OPTIONS", path, { origin: ORIGIN });
-    assert.equal(own.status, 204);
-    assert.equal(own.headers.get("access-control-allow-origin"), ORIGIN);
-    assert.equal(own.headers.get("access-control-allow-headers"), "authorization");
-    const foreign = await server.request("OPTIONS", path, { origin: "https://evil.example" });
-    assert.equal(foreign.headers.get("access-control-allow-origin"), null);
+    const origin = "https://any.example";
+    const preflight = await server.request("OPTIONS", path, { origin });
+    assert.equal(preflight.status, 204);
+    assert.equal(preflight.headers.get("access-control-allow-origin"), "*");
+    assert.equal(preflight.headers.get("access-control-allow-headers"), "authorization");
+    // Без этого заголовка браузер не приложит к запросу ничего сохранённого.
+    assert.equal(preflight.headers.get("access-control-allow-credentials"), null);
+    assert.equal((await server.request("PUT", path, { origin })).status, 401);
   });
 
   test("проверка здоровья открыта и ничего не сообщает", async () => {
@@ -166,6 +168,42 @@ describe("объём", () => {
     assert.deepEqual(one.replies, ["ok"]);
     assert.deepEqual(two.replies, ["ProtocolQuotaError", "ok"]);
     two.close();
+    await server.close();
+  });
+});
+
+describe("частота запросов", () => {
+  const from = (address: string) => ({ "x-client": address });
+
+  test("лишние запросы и подключения с одного адреса отклоняются, с другого — нет", async () => {
+    const server = await startTestServer({ requestsPerMinute: 2, clientIpHeader: "x-client" });
+    const status = async (address: string) => (await server.request("GET", "/owners", from(address))).status;
+    assert.deepEqual([await status("192.0.2.1"), await status("192.0.2.1"), await status("192.0.2.1")], [401, 401, 429]);
+    assert.equal(await status("192.0.2.2"), 401);
+    // Приложение должно прочитать отказ, а не принять его за обрыв CORS.
+    const refused = await server.request("GET", "/owners", from("192.0.2.1"));
+    assert.equal(refused.headers.get("access-control-allow-origin"), "*");
+    await server.close();
+  });
+
+  test("подключения WebSocket считаются вместе с запросами", async () => {
+    const server = await startTestServer({ requestsPerMinute: 2 });
+    const owner = createTestOwner();
+    await server.owner("PUT", owner.id);
+    const device = await connectDevice(server, owner);
+    await assert.rejects(connectDevice(server, owner), /refused/);
+    // Уже открытое подключение предел не трогает.
+    device.send("Молоко");
+    await waitFor("ответ", () => device.replies.length === 1);
+    assert.deepEqual(device.replies, ["ok"]);
+    device.close();
+    await server.close();
+  });
+
+  test("без настроенного прокси присланному адресу не верят", async () => {
+    const server = await startTestServer({ requestsPerMinute: 1 });
+    assert.equal((await server.request("GET", "/owners", from("192.0.2.1"))).status, 401);
+    assert.equal((await server.request("GET", "/owners", from("192.0.2.2"))).status, 429);
     await server.close();
   });
 });

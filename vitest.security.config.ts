@@ -52,6 +52,7 @@ export const staticSecuritySuites = [
   { path: "test/outbound-requests.test.ts", controls: ["A68", "A69"] },
   { path: "test/preview-rls-workflow.test.ts", controls: ["tenant-rls-release"] },
   { path: "test/prototype-pollution-guard.test.ts", controls: ["A75"] },
+  { path: "test/relay-deploy-workflow.test.ts", controls: ["A134", "A135"] },
   { path: "test/preview-sync-workflow.test.ts", controls: ["A49"] },
   {
     path: "test/production-rls-workflow.test.ts",

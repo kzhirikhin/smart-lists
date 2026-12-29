@@ -38,7 +38,6 @@ test("процесс запускается по настройкам, хран�
       PORT: String(port),
       RELAY_DATA_DIR: dataDir,
       RELAY_ACCESS_HASH: "a".repeat(64),
-      RELAY_ALLOWED_ORIGIN: "https://lists.example",
     },
   });
   const exited = once(child, "exit");

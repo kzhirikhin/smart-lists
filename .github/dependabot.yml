@@ -115,6 +115,22 @@ updates:
         update-types:
           - "version-update:semver-major"
 
+  # Базовый образ сервера синхронизации закреплён по digest. Мажор Node меняется
+  # вместе с CI и остальным проектом, руками.
+  - package-ecosystem: docker
+    directory: "/relay"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+
+    cooldown:
+      default-days: 7
+
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
   # Actions — та же поверхность: скомпрометированный action исполняется в CI с
   # правами workflow. Пины стоят по полному SHA, Dependabot умеет их двигать
   # вместе с комментарием версии.
