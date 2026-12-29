@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 const read = (path: string) => readFileSync(fileURLToPath(new URL(`../${path}`, import.meta.url)), "utf8");
 
 const workflow = read(".github/workflows/deploy-relay.yml");
+const check = read(".github/workflows/check-relay.yml");
 const fly = read("relay/fly.toml");
 const dockerfile = read("relay/Dockerfile");
 
@@ -46,6 +47,17 @@ describe("выкладка сервера синхронизации", () => {
     const bases = [...dockerfile.matchAll(/^FROM (\S+)/gm)].map((match) => match[1]);
     expect(bases).toHaveLength(2);
     for (const base of bases) expect(base).toMatch(/^node:24-slim@sha256:[0-9a-f]{64}$/);
+  });
+});
+
+describe("проверка, что сервер синхронизации отвечает", () => {
+  it("идёт по расписанию на адрес из приложения, без секретов и прав", () => {
+    const address = /SYNC_SERVER_URL = "(.+)"/.exec(read("local-first/src/sync/config.ts"))?.[1];
+    expect(address).toMatch(/^https:/);
+    expect(check).toContain(`${address}/health`);
+    expect(check).toMatch(/^ {4}- cron: '\d+ \*\/6 \* \* \*'$/m);
+    expect(check).toContain("permissions: {}\n");
+    expect(check).not.toMatch(/secrets\.|uses:|environment:/);
   });
 });
 
