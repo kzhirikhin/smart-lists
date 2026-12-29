@@ -16,7 +16,7 @@ type Device = { page: Page; requests: string[] };
 const test = base.extend<{ relay: Relay }>({
   // eslint-disable-next-line no-empty-pattern -- так Playwright объявляет фикстуру без зависимостей
   relay: async ({}, use) => {
-    const relay = await createRelay(ORIGIN);
+    const relay = await createRelay();
     await use(relay);
     await relay.dispose();
   },

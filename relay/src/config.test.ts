@@ -3,17 +3,19 @@ import { test } from "node:test";
 
 import { readConfig } from "./config.ts";
 
-const valid = { RELAY_ACCESS_HASH: "a".repeat(64), RELAY_ALLOWED_ORIGIN: "https://lists.example" };
+const valid = { RELAY_ACCESS_HASH: "a".repeat(64) };
 
-test("обязательны только код сервера и адрес приложения", () => {
+test("обязателен только код сервера", () => {
   assert.deepEqual(readConfig(valid), {
     accessHash: "a".repeat(64),
-    allowedOrigin: "https://lists.example",
+    clientIpHeader: null,
+    requestsPerMinute: 300,
     port: 4000,
     maxTotalBytes: 1024 ** 3,
   });
-  const custom = readConfig({ ...valid, PORT: "8080", RELAY_MAX_TOTAL_BYTES: "5000" });
+  const custom = readConfig({ ...valid, PORT: "8080", RELAY_CLIENT_IP_HEADER: "fly-client-ip", RELAY_MAX_TOTAL_BYTES: "5000" });
   assert.equal(custom.port, 8080);
+  assert.equal(custom.clientIpHeader, "fly-client-ip");
   assert.equal(custom.maxTotalBytes, 5000);
 });
 
@@ -22,10 +24,9 @@ for (const [name, value] of [
   ["RELAY_ACCESS_HASH", ""],
   ["RELAY_ACCESS_HASH", "a".repeat(63)],
   ["RELAY_ACCESS_HASH", "A".repeat(64)],
-  ["RELAY_ALLOWED_ORIGIN", undefined],
-  ["RELAY_ALLOWED_ORIGIN", "*"],
-  ["RELAY_ALLOWED_ORIGIN", "https://lists.example/"],
-  ["RELAY_ALLOWED_ORIGIN", "https://lists.example/app"],
+  ["RELAY_CLIENT_IP_HEADER", ""],
+  ["RELAY_CLIENT_IP_HEADER", "Fly-Client-IP"],
+  ["RELAY_REQUESTS_PER_MINUTE", "0"],
   ["PORT", "0"],
   ["PORT", "65536"],
   ["PORT", "порт"],

@@ -5,7 +5,7 @@ import { createAppOwner, createOwnerSecret } from "@evolu/common/local-first";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accessToken, serverCode } from "./access";
-import { syncServerUrl } from "./config";
+import { SYNC_SERVER_URL, syncServerUrl } from "./config";
 import { readDeviceSync, readPendingOwner, writeDeviceSync, writePendingOwner } from "./device";
 import { createSyncServer } from "./server";
 
@@ -24,7 +24,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 describe("ключ доступа к серверу", () => {
@@ -66,11 +65,9 @@ describe("состояние устройства", () => {
 });
 
 describe("адрес сервера", () => {
-  it("без адреса в сборке синхронизации нет, а тестовая настройка не действует", () => {
+  it("задан в сборке, а тестовая настройка не действует", () => {
     localStorage.setItem("e2e-sync-url", "https://evil.example");
-    expect(syncServerUrl()).toBeNull();
-    vi.stubEnv("VITE_SYNC_URL", "https://sync.example");
-    expect(syncServerUrl()).toBe("https://sync.example");
+    expect(syncServerUrl()).toBe(SYNC_SERVER_URL);
   });
 });
 

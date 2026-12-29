@@ -28,7 +28,7 @@ async function freePort(): Promise<number> {
  * Настоящий сервер синхронизации (`relay/`) в отдельном процессе: свой порт и
  * свои данные у каждого теста. Зависимости `relay/` ставятся отдельно.
  */
-export async function createRelay(allowedOrigin: string): Promise<Relay> {
+export async function createRelay(): Promise<Relay> {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const dataDir = mkdtempSync(join(tmpdir(), "sync-e2e-"));
@@ -53,7 +53,6 @@ export async function createRelay(allowedOrigin: string): Promise<Relay> {
           PATH: process.env.PATH,
           PORT: String(port),
           RELAY_ACCESS_HASH: accessHash,
-          RELAY_ALLOWED_ORIGIN: allowedOrigin,
           RELAY_DATA_DIR: dataDir,
         },
         stdio: ["ignore", "pipe", "pipe"],
