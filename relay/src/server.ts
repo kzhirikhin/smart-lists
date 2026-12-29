@@ -1,0 +1,164 @@
+/**
+ * Сервер синхронизации: relay Evolu, закрытый от посторонних.
+ *
+ * Relay хранит и пересылает зашифрованные изменения и прочитать их не может.
+ * Сам по себе он принимает любого, поэтому перед ним стоит эта обёртка:
+ *
+ * - пускает только владельцев из реестра (`registry.ts`). Evolu проверяет
+ *   владельца лишь при подключении, а каждое сообщение может назвать другого.
+ *   Поэтому запись проверяется ещё раз, в `isOwnerWithinQuota`;
+ * - владельцев добавляет и удаляет приложение, предъявляя ключ доступа. Ключ
+ *   выводится из фразы восстановления, а сервер знает лишь его SHA-256:
+ *   утечка настроек сервера доступа не даёт;
+ * - удаление владельца стирает его данные с сервера.
+ *
+ * Наружу смотрит один порт. Relay открывает собственный, и подключения
+ * WebSocket передаются ему байт в байт.
+ */
+
+import { createHash, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { connect, type AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
+
+import { createConsole, createRun, Name, OwnerId, Port, type ConsoleOutput } from "@evolu/common";
+import { createRelay, createRelayDeps } from "@evolu/nodejs";
+
+import { openRegistry } from "./registry.ts";
+
+export type SyncServerConfig = {
+  /** 0 — любой свободный порт. */
+  readonly port: number;
+  /** Имя файлов данных в текущем каталоге: `<name>.db` и `<name>-owners.db`. */
+  readonly name: string;
+  /** SHA-256 ключа доступа, 64 шестнадцатеричных символа. */
+  readonly accessHash: string;
+  /** Адрес приложения, которому браузер разрешит обращаться к `/owners`. */
+  readonly allowedOrigin: string;
+  /** Предел на данные всех владельцев вместе. */
+  readonly maxTotalBytes: number;
+  /** Куда писать журнал; по умолчанию — в консоль. Нужно тестам. */
+  readonly logOutput?: ConsoleOutput;
+};
+
+export type SyncServer = {
+  readonly port: number;
+  close(): Promise<void>;
+};
+
+/** Личному серверу хватает; больше означает, что что-то пошло не так. */
+const MAX_CONNECTIONS = 200;
+const OWNER_PATH = /^\/owners\/([^/?]+)$/;
+
+export async function startSyncServer(config: SyncServerConfig): Promise<SyncServer> {
+  const accessHash = Buffer.from(config.accessHash, "hex");
+  // Уровни debug и trace у Evolu пишут id владельцев, поэтому уровень
+  // задан здесь и настройкой не меняется.
+  const console = createConsole({ level: "info", ...(config.logOutput && { output: config.logOutput }) });
+  const registry = openRegistry(`${config.name}-owners.db`, config.maxTotalBytes);
+  const run = createRun({ ...createRelayDeps(), console });
+  const relay = await run.ok(
+    createRelay({
+      port: Port.orThrow(0),
+      name: Name.orThrow(config.name),
+      isOwnerAllowed: (ownerId) => registry.has(ownerId),
+      isOwnerWithinQuota: (ownerId, requiredBytes) => registry.reserve(ownerId, requiredBytes),
+    }),
+  );
+
+  function hasAccess(request: IncomingMessage): boolean {
+    const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? "")?.[1];
+    if (token === undefined) return false;
+    return timingSafeEqual(createHash("sha256").update(token).digest(), accessHash);
+  }
+
+  async function handle(request: IncomingMessage): Promise<number> {
+    const path = request.url ?? "";
+    if (path === "/health" && request.method === "GET") {
+      return (await fetch(`http://127.0.0.1:${relay.port}/health`, { method: "HEAD" })).status;
+    }
+    const rawOwnerId = OWNER_PATH.exec(path)?.[1];
+    if (rawOwnerId === undefined) return 404;
+    if (request.method === "OPTIONS") return 204;
+    if (!hasAccess(request)) return 401;
+    const ownerId = OwnerId.fromUnknown(rawOwnerId);
+    if (!ownerId.ok) return 400;
+
+    if (request.method === "PUT") {
+      registry.add(ownerId.value);
+      console.info("owner added");
+      return 204;
+    }
+    if (request.method === "DELETE") {
+      // Сначала запрет записи: иначе подключённое устройство тут же залило бы
+      // данные обратно. Стираем и незнакомого владельца — повтор после сбоя
+      // должен доделать начатое.
+      registry.remove(ownerId.value);
+      await run.orThrow(relay.deleteOwner(ownerId.value));
+      console.info("owner deleted");
+      return 204;
+    }
+    return 405;
+  }
+
+  const server = createServer({ requestTimeout: 10_000, headersTimeout: 10_000 }, (request, response) => {
+    request.resume();
+    if (request.headers.origin === config.allowedOrigin) allowOrigin(response, config.allowedOrigin);
+    handle(request).then(
+      (status) => response.writeHead(status).end(),
+      (error: unknown) => {
+        console.error("request failed", error);
+        response.writeHead(500).end();
+      },
+    );
+  });
+  server.maxConnections = MAX_CONNECTIONS;
+  const tunnels = new Set<Duplex>();
+  server.on("upgrade", (request, client, head) => {
+    tunnels.add(client);
+    client.once("close", () => tunnels.delete(client));
+    tunnel(request, client, head, relay.port);
+  });
+  server.listen(config.port);
+  await once(server, "listening");
+
+  return {
+    port: (server.address() as AddressInfo).port,
+    async close() {
+      const closed = once(server, "close");
+      server.close();
+      await relay[Symbol.asyncDispose]();
+      for (const client of tunnels) client.destroy();
+      await closed;
+      await run[Symbol.asyncDispose]();
+      registry.close();
+    },
+  };
+}
+
+function allowOrigin(response: ServerResponse, origin: string): void {
+  response.setHeader("access-control-allow-origin", origin);
+  response.setHeader("access-control-allow-methods", "PUT, DELETE");
+  response.setHeader("access-control-allow-headers", "authorization");
+  response.setHeader("access-control-max-age", "86400");
+  response.setHeader("vary", "origin");
+}
+
+/** Повторяет запрос на WebSocket внутреннему relay и соединяет два сокета. */
+function tunnel(request: IncomingMessage, client: Duplex, head: Buffer, relayPort: number): void {
+  const upstream = connect(relayPort, "127.0.0.1");
+  const headers: string[] = [];
+  for (let i = 0; i < request.rawHeaders.length; i += 2) {
+    headers.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i + 1]}`);
+  }
+  upstream.write(`GET ${request.url} HTTP/1.1\r\n${headers.join("\r\n")}\r\n\r\n`);
+  upstream.write(head);
+  client.pipe(upstream).pipe(client);
+  // Обрыв с любой стороны закрывает обе, иначе relay держал бы мёртвое
+  // подключение. Ошибки сокета здесь штатные: их причина — сеть.
+  client.on("error", () => upstream.destroy());
+  upstream.on("error", () => client.destroy());
+  client.on("close", () => upstream.destroy());
+  upstream.on("close", () => client.destroy());
+}
