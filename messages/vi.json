@@ -482,7 +482,7 @@
     },
     "sync": {
       "open": "Đồng bộ",
-      "intro": "Các không gian bạn chọn sẽ giống nhau trên mọi thiết bị của bạn. Máy chủ lưu chúng ở dạng mã hóa và không đọc được. Với các không gian khác, máy chủ chỉ lưu tên, cũng đã mã hóa.",
+      "intro": "Hãy bật những không gian bạn muốn giống nhau trên mọi thiết bị của mình. Máy chủ lưu chúng ở dạng mã hóa và không đọc được. Nếu một không gian đang tắt, danh sách của nó không được gửi lên máy chủ, chỉ có tên được gửi, cũng đã mã hóa.",
       "pause": "Tạm dừng trên thiết bị này",
       "status": {
         "paused": "Đang tạm dừng. Thay đổi sẽ được gửi khi bạn tiếp tục.",

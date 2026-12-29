@@ -482,7 +482,7 @@
     },
     "sync": {
       "open": "Sync",
-      "intro": "The spaces you choose stay the same on all your devices. The server keeps them encrypted and can't read them. For other spaces it keeps only the name, also encrypted.",
+      "intro": "Turn on the spaces you want to be the same on all your devices. The server keeps them encrypted and can't read them. If a space is off, its lists aren't sent to the server, only its name, also encrypted.",
       "pause": "Pause on this device",
       "status": {
         "paused": "Paused. Changes will be sent when you resume.",
