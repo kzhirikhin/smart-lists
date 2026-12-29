@@ -49,7 +49,7 @@ export default function HeaderSettings({
           onClick={(event) => {
             if (event.target instanceof Element && event.target.closest("a")) setOpen(false);
           }}
-          className="absolute right-0 top-full mt-2 w-[220px] bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-700 rounded-2xl shadow-xl dark:shadow-2xl dark:shadow-black/50 z-50 p-4"
+          className="absolute right-0 top-full mt-2 w-[272px] bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-700 rounded-2xl shadow-xl dark:shadow-2xl dark:shadow-black/50 z-50 p-2"
         >
           {children}
         </div>

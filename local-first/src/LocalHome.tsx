@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { useTranslations } from "use-intl";
+import { Trash2 } from "lucide-react";
 
 import HeaderSettings from "@/components/layout/HeaderSettings";
 import ListsContainer from "@/components/lists/ListsContainer";
@@ -12,7 +13,7 @@ import { BackupDialog, BackupMenuItems, type BackupDialogKind } from "@/componen
 import { AppSettings } from "@/components/pwa/AppSettings";
 import { UpdateBanner } from "@/components/pwa/UpdateBanner";
 import SettingsToggles from "@/components/ui/SettingsToggles";
-import { menuItemClass } from "@/components/ui/Dialog";
+import { MenuLink, MenuSection } from "@/components/ui/Menu";
 import { Toaster } from "@/components/ui/Toaster";
 import { SyncDialog, SyncMenuItem, useSyncSnapshot } from "@/components/sync/SyncDialog";
 import type { Database } from "@/data/database";
@@ -112,11 +113,15 @@ export function LocalHome({
             </select>
             <div className="h-5 w-px bg-gray-200 dark:bg-zinc-700" />
             <HeaderSettings testId="settings-trigger">
-              <SettingsToggles />
-              {status.state === "ready" && <TrashMenuItem />}
+              <MenuSection>
+                <SettingsToggles />
+              </MenuSection>
+              <MenuSection>
+                {sync && <SyncMenuItem sync={sync} onOpen={() => setSyncDialog(true)} />}
+                <SecurityMenuItem onOpen={() => setSecurityDialog("overview")} disabled={status.state !== "ready"} />
+                {status.state === "ready" && <TrashMenuItem />}
+              </MenuSection>
               <BackupMenuItems onOpen={setBackupDialog} disabled={status.state !== "ready"} />
-              <SecurityMenuItem onOpen={() => setSecurityDialog("overview")} disabled={status.state !== "ready"} />
-              {sync && <SyncMenuItem onOpen={() => setSyncDialog(true)} />}
               <AppSettings />
             </HeaderSettings>
           </div>
@@ -297,11 +302,13 @@ function TrashMenuItem() {
   if (!spaceId) return null;
   const href = trashPath(spaceId);
   return (
-    <div className="mt-4 flex flex-col gap-2 border-t border-gray-100 pt-4 dark:border-zinc-700">
-      <a href={href} data-testid="trash-open" onClick={(event) => followLink(event, href)} className={menuItemClass}>
-        {t("open")}
-      </a>
-    </div>
+    <MenuLink
+      icon={Trash2}
+      label={t("open")}
+      href={href}
+      data-testid="trash-open"
+      onClick={(event) => followLink(event, href)}
+    />
   );
 }
 

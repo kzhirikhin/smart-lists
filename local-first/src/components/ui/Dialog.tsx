@@ -50,9 +50,6 @@ export const dangerButton =
 /** Второстепенное действие строкой текста. */
 export const linkButton =
   "text-sm text-gray-500 underline underline-offset-4 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100";
-/** Пункт меню настроек. */
-export const menuItemClass =
-  "self-start rounded-md border border-gray-200 px-2.5 py-1 text-sm text-gray-700 transition hover:bg-gray-100 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-800";
 /** Предупреждение внутри диалога. */
 export const warningClass =
   "rounded-md bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200";

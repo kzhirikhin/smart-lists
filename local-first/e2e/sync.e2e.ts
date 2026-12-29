@@ -119,6 +119,13 @@ async function openSync(page: Page) {
   await expect(page.getByTestId("sync-dialog")).toBeVisible();
 }
 
+/** Состояние видно в меню, не открывая окна. */
+async function expectMenuState(page: Page, state: string) {
+  await visible(page, "settings-trigger").click();
+  await expect(visible(page, "sync-open")).toHaveAttribute("data-state", state);
+  await visible(page, "settings-trigger").click();
+}
+
 const expectStatus = (page: Page, status: string) =>
   expect(page.getByTestId("sync-status")).toHaveAttribute("data-status", status, { timeout: 20_000 });
 
@@ -159,6 +166,7 @@ test("включение, второе устройство по коду, па�
   const box = (target: Page, index: number) => target.getByTestId("sync-space").nth(index);
 
   // Отмена ничего не включает.
+  await expectMenuState(page, "off");
   await openSync(page);
   await page.getByTestId("sync-start").click();
   await expect(page.getByTestId("sync-space")).toHaveCount(2);
@@ -211,6 +219,7 @@ test("включение, второе устройство по коду, па�
 
   await connectByCode(page, second);
   await page.getByTestId("sync-close").click();
+  await expectMenuState(page, "on");
   const secondCard = listCard(second, "Покупки");
   await expect(itemRow(secondCard, "Хлеб")).toBeVisible({ timeout: 20_000 });
   await expect(listCard(second, "Старый")).toHaveCount(0);
@@ -226,6 +235,7 @@ test("включение, второе устройство по коду, па�
   await expect(box(page, 0)).toBeDisabled();
   await expect(page.getByTestId("sync-offer")).toBeDisabled();
   await page.getByTestId("sync-close").click();
+  await expectMenuState(page, "paused");
   await addItem(listCard(page, "Покупки"), "Сыр");
   await second.waitForTimeout(700);
   await expect(itemRow(secondCard, "Сыр")).toHaveCount(0);

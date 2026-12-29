@@ -18,7 +18,7 @@ export default function SettingsToggles() {
   const t = useTranslations("Settings");
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3 p-2">
       <SettingToggle
         testId="setting-show-item-numbers"
         label={t("showItemNumbers")}

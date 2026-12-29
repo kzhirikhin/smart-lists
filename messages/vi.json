@@ -546,6 +546,8 @@
       "offBody": "Bản sao của các không gian này trên máy chủ sẽ bị xóa. Danh sách vẫn còn trên các thiết bị nhưng sẽ không còn cập nhật cho nhau.",
       "offConfirm": "Tắt",
       "saveFailed": "Không lưu được",
+      "menuOn": "Đang bật",
+      "menuPaused": "Tạm dừng",
       "hintOn": "Đồng bộ đang bật",
       "hintPaused": "Đồng bộ đang tạm dừng"
     }

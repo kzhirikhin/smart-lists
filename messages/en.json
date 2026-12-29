@@ -546,6 +546,8 @@
       "offBody": "The copies of these spaces on the server will be erased. The lists stay on your devices but will no longer update each other.",
       "offConfirm": "Turn off",
       "saveFailed": "Couldn't save",
+      "menuOn": "On",
+      "menuPaused": "Paused",
       "hintOn": "Sync is on",
       "hintPaused": "Sync is paused"
     }
