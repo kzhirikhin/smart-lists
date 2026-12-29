@@ -92,6 +92,29 @@ updates:
         update-types:
           - "version-update:semver-major"
 
+  # Сервер синхронизации: свой package.json и lock, те же правила. Evolu здесь и
+  # в `/local-first` говорит по одному протоколу, поэтому его версии поднимаются
+  # вместе, а не как придётся.
+  - package-ecosystem: npm
+    directory: "/relay"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+
+    cooldown:
+      default-days: 7
+
+    groups:
+      dev-dependencies:
+        dependency-type: development
+      production-dependencies:
+        dependency-type: production
+
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+
   # Actions — та же поверхность: скомпрометированный action исполняется в CI с
   # правами workflow. Пины стоят по полному SHA, Dependabot умеет их двигать
   # вместе с комментарием версии.

@@ -155,6 +155,7 @@ export function verifyGate({ mode, eventName, results }) {
     "integration",
     "e2e",
     "localFirst",
+    "relay",
   ];
   if (mode === "docs") {
     requireResult(results, "docs", "success");
@@ -203,6 +204,7 @@ function main() {
         integration: process.env.CI_INTEGRATION_RESULT,
         e2e: process.env.CI_E2E_RESULT,
         localFirst: process.env.CI_LOCAL_FIRST_RESULT,
+        relay: process.env.CI_RELAY_RESULT,
         secrets: process.env.CI_SECRETS_RESULT,
         dependencyReview: process.env.CI_DEPENDENCY_REVIEW_RESULT,
       },
