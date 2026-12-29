@@ -2437,18 +2437,15 @@ export default function SmartList({
 
       {/* -----------------------------------------------------------------------
           Модальное окно подтверждения удаления записи.
-          Клик на фон (overlay) — закрыть без удаления.
-          Клик внутри модала — не закрывает (stopPropagation).
+          Клик на фон (overlay) ничего не делает.
       ----------------------------------------------------------------------- */}
       {itemToDelete && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 dark:bg-black/60 p-4"
-          onClick={() => setItemToDelete(null)}
         >
           <div
             data-testid="item-delete-modal"
             className="w-full max-w-md rounded-xl bg-white dark:bg-zinc-800 dark:border dark:border-zinc-700 p-5 shadow-lg dark:shadow-2xl dark:shadow-black/70"
-            onClick={(event) => event.stopPropagation()}
           >
             <h3 className="text-lg font-semibold mb-2">
               {t("deleteModal.title")}

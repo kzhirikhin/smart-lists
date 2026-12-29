@@ -357,25 +357,19 @@ function useNoteEditor({
  * `transform`. Такой предок становится содержащим блоком для `position: fixed`,
  * и диалог позиционировался бы по карточке, а не по экрану.
  *
- * `closeOnBackdrop` выключается на время редактирования: случайный клик мимо
- * диалога не должен прерывать набор текста. Явные способы закрытия — крестик,
- * кнопки действий и Escape — остаются доступны всегда.
+ * Клик мимо диалога ничего не делает; закрывают его крестик, кнопки действий и
+ * Escape.
  */
 function NoteModal({
   title,
   onClose,
-  closeOnBackdrop = true,
   children,
 }: {
   title: string;
   onClose: () => void;
-  closeOnBackdrop?: boolean;
   children: ReactNode;
 }) {
   const t = useTranslations("Notes");
-  // Клик засчитываем только если нажатие тоже началось на подложке. Иначе
-  // выделение текста мышью, законченное за пределами диалога, закрывало бы его.
-  const pressStartedOnBackdrop = useRef(false);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -413,15 +407,6 @@ function NoteModal({
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px] dark:bg-black/80"
-      onMouseDown={(event) => {
-        pressStartedOnBackdrop.current = event.target === event.currentTarget;
-      }}
-      onClick={(event) => {
-        if (!closeOnBackdrop) return;
-        if (event.target !== event.currentTarget) return;
-        if (!pressStartedOnBackdrop.current) return;
-        onClose();
-      }}
     >
       <div
         className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-xl bg-white p-4 shadow-lg dark:border dark:border-zinc-700 dark:bg-zinc-800 dark:shadow-2xl dark:shadow-black/70"
@@ -812,7 +797,6 @@ export function NotePanel({
         <NoteModal
           title={title}
           onClose={() => setIsExpanded(false)}
-          closeOnBackdrop={!isEditing}
         >
           {isEditing ? (
             <NoteEditor controller={controller} expanded onCancel={cancelEdit} />

@@ -3,6 +3,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import {
   addItem,
   createList,
+  createSpace,
+  currentSpaceId,
   expectClean,
   itemNames,
   listCard,
@@ -21,23 +23,6 @@ import {
 
 async function openSwitcher(page: Page): Promise<void> {
   await visible(page, "space-switcher-trigger").click();
-}
-
-async function createSpace(page: Page, name: string): Promise<string> {
-  await openSwitcher(page);
-  await visible(page, "space-create-open").click();
-  await visible(page, "space-name-input").fill(name);
-  await visible(page, "space-name-save").click();
-  await expect(visible(page, "space-current-name")).toHaveText(name);
-  const id = currentSpaceId(page);
-  await spaceShown(page, id);
-  return id;
-}
-
-function currentSpaceId(page: Page): string {
-  const match = /^\/s\/([^/]+)$/.exec(new URL(page.url()).pathname);
-  if (!match?.[1]) throw new Error(`Адрес без пространства: ${page.url()}`);
-  return match[1];
 }
 
 function moveTarget(page: Page, card: Locator) {

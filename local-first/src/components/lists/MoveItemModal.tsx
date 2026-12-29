@@ -40,7 +40,7 @@ type MoveItemModalProps = {
   sourceListId: string;
   /** Выбор цели. Модал закрывает вызывающий код. */
   onSelect: (targetListId: string, mode: "move" | "copy") => void;
-  /** Закрытие без выбора (Escape, клик по фону, крестик). */
+  /** Закрытие без выбора (Escape, крестик). */
   onClose: () => void;
 };
 
@@ -168,7 +168,6 @@ export default function MoveItemModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 dark:bg-black/60"
-      onClick={onClose}
     >
       <div
         data-testid="move-item-modal"
@@ -176,7 +175,6 @@ export default function MoveItemModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="move-item-title"
-        onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-2 flex items-center gap-1.5">
           {/* Стрелка назад появляется только там, где есть куда возвращаться:

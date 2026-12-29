@@ -1,6 +1,17 @@
 import { expect, test as base, type Browser, type Page } from "@playwright/test";
 
-import { addItem, createList, expectClean, itemRow, listCard, openApp, visible, watchProblems } from "./helpers";
+import {
+  addItem,
+  createList,
+  createSpace,
+  expectClean,
+  itemRow,
+  listCard,
+  openApp,
+  openItemMenu,
+  visible,
+  watchProblems,
+} from "./helpers";
 import { createRelay, type Relay } from "./relay";
 
 /**
@@ -101,56 +112,108 @@ test("пока синхронизация выключена, приложени
   expect(requests).toEqual([]);
 });
 
-test("включение, второе устройство по фразе, пауза и выключение через окно", async ({ browser, relay }) => {
-  test.setTimeout(90_000);
-  const first = await newDevice(browser, relay);
-  const { page } = first;
+/** Окно «Синхронизация» через меню настроек. */
+async function openSync(page: Page) {
+  await visible(page, "settings-trigger").click();
+  await visible(page, "sync-open").click();
+  await expect(page.getByTestId("sync-dialog")).toBeVisible();
+}
+
+const expectStatus = (page: Page, status: string) =>
+  expect(page.getByTestId("sync-status")).toHaveAttribute("data-status", status, { timeout: 20_000 });
+
+/** Код со страницы первого устройства; окно «Синхронизация» уже открыто. */
+async function showCode(page: Page): Promise<string> {
+  await page.getByTestId("sync-offer").click();
+  const code = page.getByTestId("sync-offer-code");
+  await expect(code).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  await expect(code).toHaveText(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{2}$/);
+  return (await code.textContent()) ?? "";
+}
+
+/** Первое устройство показывает код, второе вводит его. */
+async function connectByCode(first: Page, second: Page) {
+  const code = await showCode(first);
+  await second.getByTestId("sync-join-code").fill(code.toLowerCase().replaceAll("-", " "));
+  await second.getByTestId("sync-join-submit").click();
+  await expect(second.getByTestId("sync-join-dialog")).toHaveCount(0, { timeout: 20_000 });
+  // Первое устройство замечает, что код использован, и убирает его.
+  await expect(first.getByTestId("sync-offer-dialog")).toHaveCount(0, { timeout: 10_000 });
+  await expect(first.getByTestId("sync-dialog")).toBeVisible();
+}
+
+test("включение, второе устройство по коду, пауза и выключение через окно", async ({ browser, relay }) => {
+  test.setTimeout(120_000);
+  const { page } = await newDevice(browser, relay);
   const problems = await watchProblems(page);
   await relay.start(WRONG_CODE);
   await openApp(page);
-  const offHint = await page.getByTestId("device-hint").textContent();
+  const offHint = (await page.getByTestId("device-hint").textContent()) ?? "";
   await addItem(await createList(page, "Покупки"), "Хлеб");
+  await createSpace(page, "Работа");
+  await createList(page, "Отчёт");
+  await visible(page, "space-switcher-trigger").click();
+  await visible(page, "space-option").first().click();
+  await expect(listCard(page, "Покупки")).toBeVisible();
 
-  const openSync = async (target: Page) => {
-    await visible(target, "settings-trigger").click();
-    await visible(target, "sync-open").click();
-    await expect(target.getByTestId("sync-dialog")).toBeVisible();
-  };
-  const status = (target: Page) => target.getByTestId("sync-status");
+  const box = (target: Page, index: number) => target.getByTestId("sync-space").nth(index);
 
-  // Сервер ещё не знает эту фразу: окно показывает код для его настроек.
+  // Отмена ничего не включает.
   await openSync(page);
-  await expect(page.getByTestId("sync-space")).toHaveCount(1);
-  await expect(status(page)).toHaveCount(0);
-  await page.getByTestId("sync-space").click();
-  await expect(status(page)).toHaveAttribute("data-status", "refused");
-  const code = (await page.getByTestId("sync-code").textContent()) ?? "";
-  await relay.start(code);
-  await expect(status(page)).toHaveAttribute("data-status", "synced", { timeout: 20_000 });
-  await expect(page.getByTestId("sync-space")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("sync-start").click();
+  await expect(page.getByTestId("sync-space")).toHaveCount(2);
+  await expect(box(page, 0)).toBeChecked();
+  await expect(box(page, 1)).not.toBeChecked();
+  await box(page, 0).uncheck();
+  await expect(page.getByTestId("sync-save")).toBeDisabled();
+  await page.getByTestId("sync-toggle-all").click();
+  await expect(box(page, 1)).toBeChecked();
+  await page.getByTestId("sync-cancel").click();
+  await expect(page.getByTestId("sync-start")).toBeVisible();
+
+  // Сервер ещё не знает эту фразу. Код для его настроек не лезет на глаза.
+  await page.getByTestId("sync-start").click();
+  await page.getByTestId("sync-toggle-all").click();
+  await page.getByTestId("sync-save").click();
+  await expectStatus(page, "refused");
+  await expect(page.getByTestId("sync-refused-join")).toBeVisible();
+  await expect(page.getByTestId("sync-offer")).toHaveCount(0);
+  await expect(page.getByTestId("sync-code")).toHaveCount(0);
+  await page.getByTestId("sync-own-server").click();
+  await relay.start((await page.getByTestId("sync-code").textContent()) ?? "");
+  await expectStatus(page, "synced");
+  await expect(box(page, 0)).toBeChecked();
+  await expect(box(page, 1)).toBeChecked();
+  await expect(page.getByTestId("device-hint")).not.toHaveText(offHint);
+
+  // Закрытое окно с кодом делает код недействительным.
+  const staleCode = await showCode(page);
+  await page.getByTestId("sync-offer-cancel").click();
+
+  const second = (await newDevice(browser, relay)).page;
+  await openApp(second);
+  await openSync(second);
+  await second.getByTestId("sync-join").click();
+  await expect(second.getByTestId("sync-join-warning")).toHaveCount(0);
+  await second.getByTestId("sync-join-back").click();
+  await second.getByTestId("sync-close").click();
+  await createList(second, "Старый");
+  await openSync(second);
+  await second.getByTestId("sync-join").click();
+  await expect(second.getByTestId("sync-join-warning")).toBeVisible();
+  const joinError = second.getByTestId("sync-join-error");
+  await second.getByTestId("sync-join-code").fill("K7MP");
+  await second.getByTestId("sync-join-submit").click();
+  await expect(joinError).toHaveAttribute("data-error", "codeFormat");
+  await second.getByTestId("sync-join-code").fill(staleCode);
+  await second.getByTestId("sync-join-submit").click();
+  await expect(joinError).toHaveAttribute("data-error", "wrongCode", { timeout: 20_000 });
+
+  await connectByCode(page, second);
   await page.getByTestId("sync-close").click();
-  await expect(page.getByTestId("device-hint")).not.toHaveText(offHint ?? "");
-
-  // Фраза с первого устройства.
-  await visible(page, "settings-trigger").click();
-  await visible(page, "security-open").click();
-  await page.getByTestId("security-phrase-open").click();
-  await page.getByTestId("phrase-reveal").click();
-  const words = await page.getByTestId("phrase-word").locator("span:last-child").allTextContents();
-  await page.keyboard.press("Escape");
-  await page.getByTestId("security-close").click();
-
-  const second = await newDevice(browser, relay);
-  await openApp(second.page);
-  await visible(second.page, "settings-trigger").click();
-  await visible(second.page, "security-open").click();
-  await second.page.getByTestId("security-restore-open").click();
-  await second.page.getByTestId("restore-phrase").fill(words.join(" "));
-  await second.page.getByTestId("restore-submit").click();
-  await second.page.getByTestId("restore-confirm").click();
-  const secondCard = listCard(second.page, "Покупки");
-  await expect(secondCard).toBeVisible({ timeout: 20_000 });
-  await expect(itemRow(secondCard, "Хлеб")).toBeVisible();
+  const secondCard = listCard(second, "Покупки");
+  await expect(itemRow(secondCard, "Хлеб")).toBeVisible({ timeout: 20_000 });
+  await expect(listCard(second, "Старый")).toHaveCount(0);
 
   // Правки идут в обе стороны без перезагрузки.
   await addItem(secondCard, "Молоко");
@@ -159,34 +222,136 @@ test("включение, второе устройство по фразе, п�
   // Пауза: правка остаётся здесь, после снятия уходит.
   await openSync(page);
   await page.getByTestId("sync-pause").click();
-  await expect(status(page)).toHaveAttribute("data-status", "paused");
-  await expect(page.getByTestId("sync-space")).toBeDisabled();
+  await expectStatus(page, "paused");
+  await expect(box(page, 0)).toBeDisabled();
+  await expect(page.getByTestId("sync-offer")).toBeDisabled();
   await page.getByTestId("sync-close").click();
   await addItem(listCard(page, "Покупки"), "Сыр");
-  await second.page.waitForTimeout(700);
+  await second.waitForTimeout(700);
   await expect(itemRow(secondCard, "Сыр")).toHaveCount(0);
   await openSync(page);
   await page.getByTestId("sync-pause").click();
   await expect(itemRow(secondCard, "Сыр")).toBeVisible({ timeout: 10_000 });
 
-  // Выключение: сначала вопрос; списки остаются на обоих устройствах.
-  await page.getByTestId("sync-space").click();
+  // Снятая галочка сама ничего не выключает: нужны «Сохранить» и ответ на вопрос.
+  await expectStatus(page, "synced");
+  await box(page, 1).uncheck();
+  await page.getByTestId("sync-cancel").click();
+  await expect(box(page, 1)).toBeChecked();
+  await box(page, 1).uncheck();
+  await page.getByTestId("sync-save").click();
+  await expect(page.getByTestId("sync-off-spaces").locator("li")).toHaveText(["Работа"]);
   await page.getByTestId("sync-off-cancel").click();
-  await expect(page.getByTestId("sync-space")).toHaveAttribute("aria-checked", "true");
-  await page.getByTestId("sync-space").click();
+  await expect(box(page, 1)).not.toBeChecked();
+  await page.getByTestId("sync-save").click();
   await page.getByTestId("sync-off-confirm").click();
-  await expect(page.getByTestId("sync-pause")).toHaveCount(0, { timeout: 20_000 });
-  await expect(page.getByTestId("sync-space")).toHaveAttribute("aria-checked", "false");
-  await page.getByTestId("sync-close").click();
-  await expect(second.page.getByTestId("device-hint")).toHaveText(
-    (await page.getByTestId("device-hint").textContent()) ?? "",
-    { timeout: 20_000 },
-  );
+  await expect(page.getByTestId("sync-close")).toBeVisible();
+  await expectStatus(page, "synced");
+  await expect(box(page, 0)).toBeChecked();
+  await expect(box(page, 1)).not.toBeChecked();
+
+  // Выключено последнее: оба устройства без синхронизации, списки на месте.
+  await box(page, 0).uncheck();
+  await page.getByTestId("sync-save").click();
+  await page.getByTestId("sync-off-confirm").click();
+  await expect(page.getByTestId("sync-start")).toBeVisible({ timeout: 20_000 });
+  await expect(second.getByTestId("device-hint")).toHaveText(offHint, { timeout: 20_000 });
   await expect(itemRow(listCard(page, "Покупки"), "Сыр")).toBeVisible();
   await expect(itemRow(secondCard, "Сыр")).toBeVisible();
+
+  // Снова включили: у второго устройства та же фраза, заменять в нём нечего.
+  await page.getByTestId("sync-start").click();
+  await page.getByTestId("sync-save").click();
+  await expectStatus(page, "synced");
+  await addItem(secondCard, "Своё");
+  await openSync(second);
+  await second.getByTestId("sync-join").click();
+  await connectByCode(page, second);
+  await expect(itemRow(secondCard, "Своё")).toBeVisible();
+  await expect(itemRow(listCard(page, "Покупки"), "Своё")).toBeVisible({ timeout: 20_000 });
+
   // Отказ сервера браузер сам пишет в консоль; других ошибок быть не должно.
   problems.errors = problems.errors.filter((text) => !/401|ERR_CONNECTION|WebSocket/.test(text));
   expectClean(problems);
+});
+
+test("подключение по 24 словам, а под чужой фразой списки не заменяются", async ({ browser, relay }) => {
+  const first = await firstDevice(browser, relay);
+  await addList(first.page, "Покупки", "Хлеб");
+  const stranger = await newDevice(browser, relay);
+  await openHarness(stranger.page);
+  const [phrase, strangerPhrase] = await Promise.all(
+    [first, stranger].map(({ page }) => page.evaluate(() => harness.db.appOwner.mnemonic as string)),
+  );
+
+  const { page } = await newDevice(browser, relay);
+  await openApp(page);
+  await createList(page, "Старый");
+  await openSync(page);
+  await page.getByTestId("sync-join").click();
+  await page.getByTestId("sync-join-switch").click();
+  const submit = async (text: string) => {
+    await page.getByTestId("sync-join-phrase").fill(text);
+    await page.getByTestId("sync-join-submit").click();
+  };
+  const error = page.getByTestId("sync-join-error");
+  await submit("not a phrase");
+  await expect(error).toHaveAttribute("data-error", "phraseFormat");
+  await submit(strangerPhrase ?? "");
+  await expect(error).toHaveAttribute("data-error", "nothingThere");
+  await expect(listCard(page, "Старый")).toBeVisible();
+  await relay.stop();
+  await submit(phrase ?? "");
+  await expect(error).toHaveAttribute("data-error", "offline");
+  await expect(listCard(page, "Старый")).toBeVisible();
+
+  await relay.start(await first.page.evaluate(() => harness.sync?.serverCode ?? ""));
+  await submit(phrase ?? "");
+  await expect(itemRow(listCard(page, "Покупки"), "Хлеб")).toBeVisible({ timeout: 20_000 });
+  await expect(listCard(page, "Старый")).toHaveCount(0);
+});
+
+test("код истекает, и окно предлагает новый", async ({ browser, relay }) => {
+  const { page } = await newDevice(browser, relay);
+  await page.clock.install();
+  await relay.start(WRONG_CODE);
+  await openApp(page);
+  await openSync(page);
+  await page.getByTestId("sync-start").click();
+  await page.getByTestId("sync-save").click();
+  await expectStatus(page, "refused");
+  await page.getByTestId("sync-own-server").click();
+  await relay.start((await page.getByTestId("sync-code").textContent()) ?? "");
+  await page.clock.runFor(60_000);
+  await expectStatus(page, "synced");
+
+  const first = await showCode(page);
+  await expect(page.getByTestId("sync-offer-again")).toHaveCount(0);
+  // Перевод часов, а не прогон: иначе опросы за пять минут ушли бы на сервер разом.
+  await page.clock.fastForward(5 * 60_000);
+  await page.getByTestId("sync-offer-again").click();
+  await expect(page.getByTestId("sync-offer-code")).toHaveAttribute("data-ready", "true", { timeout: 15_000 });
+  await expect(page.getByTestId("sync-offer-code")).not.toHaveText(first);
+  await expect(page.getByTestId("sync-offer-again")).toHaveCount(0);
+});
+
+test("клик мимо не закрывает диалоги, Esc закрывает", async ({ page }) => {
+  await openApp(page);
+  const card = await createList(page, "Покупки");
+  await addItem(card, "Хлеб");
+  const staysOpen = async (testId: string) => {
+    const dialog = visible(page, testId);
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(5, 5);
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+  };
+  await visible(page, "settings-trigger").click();
+  await visible(page, "security-open").click();
+  await staysOpen("security-dialog");
+  await (await openItemMenu(card, "Хлеб")).getByTestId("item-delete").click();
+  await staysOpen("item-delete-modal");
 });
 
 test("правки без связи сходятся, а сервер хранит только включённое", async ({ browser, relay }) => {
