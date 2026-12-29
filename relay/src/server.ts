@@ -12,7 +12,9 @@
  *   утечка настроек сервера доступа не даёт;
  * - удаление владельца стирает его данные с сервера;
  * - исходящий трафик считается, и на месячном пределе сервер просит себя
- *   остановить (`traffic.ts`).
+ *   остановить (`traffic.ts`);
+ * - фразу восстановления второму устройству он передаёт зашифрованной, один
+ *   раз и только через память (`pairing.ts`).
  *
  * Наружу смотрит один порт. Relay открывает собственный, и подключения
  * WebSocket передаются ему байт в байт.
@@ -27,6 +29,7 @@ import type { Duplex } from "node:stream";
 import { createConsole, createRun, Name, OwnerId, Port, type ConsoleOutput } from "@evolu/common";
 import { createRelay, createRelayDeps } from "@evolu/nodejs";
 
+import { createPairings, isSealed, PAIRING_PATH, SEALED_LENGTH } from "./pairing.ts";
 import { clientAddress, createRateLimit } from "./rate-limit.ts";
 import { openRegistry } from "./registry.ts";
 import { openTrafficMeter } from "./traffic.ts";
@@ -74,6 +77,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   // задан здесь и настройкой не меняется.
   const console = createConsole({ level: "info", ...(config.logOutput && { output: config.logOutput }) });
   const registry = openRegistry(`${config.name}-owners.db`, config.maxTotalBytes);
+  const pairings = createPairings();
   const allowRequest = createRateLimit(config.requestsPerMinute);
   const traffic = openTrafficMeter(`${config.name}-traffic.db`, config.maxMonthlyTrafficBytes);
   const run = createRun({ ...createRelayDeps(), console });
@@ -92,7 +96,8 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
     return timingSafeEqual(createHash("sha256").update(token).digest(), accessHash);
   }
 
-  async function handle(request: IncomingMessage): Promise<number | string[]> {
+  /** Число — код ответа без тела, остальное — тело ответа 200. */
+  async function handle(request: IncomingMessage): Promise<number | object> {
     const path = request.url ?? "";
     if (path === "/health" && request.method === "GET") {
       return (await fetch(`http://127.0.0.1:${relay.port}/health`, { method: "HEAD" })).status;
@@ -102,6 +107,8 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
       if (!hasAccess(request)) return 401;
       return request.method === "GET" ? registry.list() : 405;
     }
+    const pairingId = PAIRING_PATH.exec(path)?.[1];
+    if (pairingId !== undefined) return handlePairing(request, pairingId);
     const rawOwnerId = OWNER_PATH.exec(path)?.[1];
     if (rawOwnerId === undefined) return 404;
     if (request.method === "OPTIONS") return 204;
@@ -124,6 +131,34 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
       return 204;
     }
     return 405;
+  }
+
+  /**
+   * Забрать шифртекст можно без ключа доступа: у второго устройства его ещё нет,
+   * он выводится из той самой фразы. Номер ячейки не угадать, а без кода
+   * шифртекст бесполезен. Остальное доступно только с ключом, иначе сервер
+   * стал бы чужим почтовым ящиком.
+   */
+  async function handlePairing(request: IncomingMessage, id: string): Promise<number | object> {
+    if (request.method === "OPTIONS") return 204;
+    // POST, а не GET: чтение стирает, а GET браузер вправе повторить сам.
+    if (request.method === "POST") {
+      const sealed = pairings.take(id);
+      if (sealed === null) return 404;
+      console.info("pairing used");
+      return { sealed };
+    }
+    if (!hasAccess(request)) return 401;
+    if (request.method === "GET") return { waiting: pairings.has(id) };
+    if (request.method === "DELETE") {
+      pairings.remove(id);
+      return 204;
+    }
+    if (request.method !== "PUT") return 405;
+    const sealed = await readBody(request, SEALED_LENGTH);
+    if (!isSealed(sealed)) return 400;
+    console.info("pairing created");
+    return { expiresInSeconds: pairings.put(id, sealed) };
   }
 
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 10_000 }, (request, response) => {
@@ -209,15 +244,29 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
 }
 
 /**
- * Браузер пускает к `/owners` страницы с любого адреса. Защищает ключ в
+ * Браузер пускает к серверу страницы с любого адреса. Защищает ключ в
  * заголовке: cookie здесь нет, и чужой странице предъявить нечего. Зато адрес
  * приложения может меняться без правки сервера.
  */
 function allowAnyOrigin(response: ServerResponse): void {
   response.setHeader("access-control-allow-origin", "*");
-  response.setHeader("access-control-allow-methods", "GET, PUT, DELETE");
+  response.setHeader("access-control-allow-methods", "GET, PUT, POST, DELETE");
   response.setHeader("access-control-allow-headers", "authorization");
   response.setHeader("access-control-max-age", "86400");
+}
+
+/** Тело запроса строкой; null — длиннее предела или оборвалось. */
+function readBody(request: IncomingMessage, maxBytes: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size <= maxBytes) chunks.push(chunk);
+    });
+    request.on("end", () => resolve(size <= maxBytes ? Buffer.concat(chunks).toString("latin1") : null));
+    request.on("close", () => resolve(null));
+  });
 }
 
 /** Повторяет запрос на WebSocket внутреннему relay и соединяет два сокета. */

@@ -47,7 +47,7 @@ export type TestServer = {
   readonly token: string;
   readonly log: ReadonlyArray<ConsoleEntry>;
   readonly port: number;
-  request(method: string, path: string, headers?: Record<string, string>): Promise<Response>;
+  request(method: string, path: string, headers?: Record<string, string>, body?: string): Promise<Response>;
   /** Запрос к `/owners/<id>` с ключом доступа. */
   owner(method: "PUT" | "DELETE", ownerId: string): Promise<number>;
   restart(): Promise<void>;
@@ -73,8 +73,8 @@ export async function startTestServer(options: Partial<SyncServerConfig> = {}): 
     });
   let server: SyncServer = await start();
 
-  const request: TestServer["request"] = (method, path, headers = {}) =>
-    fetch(`http://127.0.0.1:${server.port}${path}`, { method, headers });
+  const request: TestServer["request"] = (method, path, headers = {}, body) =>
+    fetch(`http://127.0.0.1:${server.port}${path}`, { method, headers, ...(body !== undefined && { body }) });
 
   return {
     readFiles: () => Buffer.concat(readdirSync(".").filter((file) => file.startsWith(name)).map((file) => readFileSync(file))),
