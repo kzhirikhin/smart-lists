@@ -10,7 +10,9 @@
  * - владельцев смотрит, добавляет и удаляет приложение, предъявляя ключ доступа. Ключ
  *   выводится из фразы восстановления, а сервер знает лишь его SHA-256:
  *   утечка настроек сервера доступа не даёт;
- * - удаление владельца стирает его данные с сервера.
+ * - удаление владельца стирает его данные с сервера;
+ * - исходящий трафик считается, и на месячном пределе сервер просит себя
+ *   остановить (`traffic.ts`).
  *
  * Наружу смотрит один порт. Relay открывает собственный, и подключения
  * WebSocket передаются ему байт в байт.
@@ -19,7 +21,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { connect, type AddressInfo } from "node:net";
+import { connect, type AddressInfo, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
 import { createConsole, createRun, Name, OwnerId, Port, type ConsoleOutput } from "@evolu/common";
@@ -27,11 +29,12 @@ import { createRelay, createRelayDeps } from "@evolu/nodejs";
 
 import { clientAddress, createRateLimit } from "./rate-limit.ts";
 import { openRegistry } from "./registry.ts";
+import { openTrafficMeter } from "./traffic.ts";
 
 export type SyncServerConfig = {
   /** 0 — любой свободный порт. */
   readonly port: number;
-  /** Имя файлов данных в текущем каталоге: `<name>.db` и `<name>-owners.db`. */
+  /** Имя файлов данных в текущем каталоге: `<name>.db`, `<name>-owners.db`, `<name>-traffic.db`. */
   readonly name: string;
   /** SHA-256 ключа доступа, 64 шестнадцатеричных символа. */
   readonly accessHash: string;
@@ -41,6 +44,10 @@ export type SyncServerConfig = {
   readonly clientIpHeader: string | null;
   /** Предел запросов и подключений с одного адреса в минуту. */
   readonly requestsPerMinute: number;
+  /** Предел исходящего трафика за календарный месяц. */
+  readonly maxMonthlyTrafficBytes: number;
+  /** Предел трафика достигнут: сервер пора остановить. Вызывается один раз. */
+  readonly onTrafficLimit: () => void;
   /** Куда писать журнал; по умолчанию — в консоль. Нужно тестам. */
   readonly logOutput?: ConsoleOutput;
 };
@@ -52,6 +59,13 @@ export type SyncServer = {
 
 /** Личному серверу хватает; больше означает, что что-то пошло не так. */
 const MAX_CONNECTIONS = 200;
+/**
+ * Надбавка к каждому запросу. Шифрование HTTPS устанавливает прокси хостинга, и
+ * его ответы серверу не видны, а платить за них, возможно, придётся. Берём с
+ * запасом: сертификаты с обменом ключами занимают несколько килобайт.
+ */
+const REQUEST_OVERHEAD_BYTES = 8 * 1024;
+const TRAFFIC_INTERVAL_MS = 1_000;
 const OWNER_PATH = /^\/owners\/([^/?]+)$/;
 
 export async function startSyncServer(config: SyncServerConfig): Promise<SyncServer> {
@@ -61,6 +75,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   const console = createConsole({ level: "info", ...(config.logOutput && { output: config.logOutput }) });
   const registry = openRegistry(`${config.name}-owners.db`, config.maxTotalBytes);
   const allowRequest = createRateLimit(config.requestsPerMinute);
+  const traffic = openTrafficMeter(`${config.name}-traffic.db`, config.maxMonthlyTrafficBytes);
   const run = createRun({ ...createRelayDeps(), console });
   const relay = await run.ok(
     createRelay({
@@ -112,6 +127,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   }
 
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 10_000 }, (request, response) => {
+    unsavedTraffic += REQUEST_OVERHEAD_BYTES;
     request.resume();
     allowAnyOrigin(response);
     if (!allowRequest(clientAddress(request, config.clientIpHeader))) {
@@ -132,6 +148,7 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
   server.maxConnections = MAX_CONNECTIONS;
   const tunnels = new Set<Duplex>();
   server.on("upgrade", (request, client, head) => {
+    unsavedTraffic += REQUEST_OVERHEAD_BYTES;
     if (!allowRequest(clientAddress(request, config.clientIpHeader))) {
       client.on("error", () => client.destroy());
       client.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
@@ -141,12 +158,43 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
     client.once("close", () => tunnels.delete(client));
     tunnel(request, client, head, relay.port);
   });
+
+  // Считаем на сокетах, а не в обработчиках: так в счёт попадают и ответы, и
+  // отказы, и всё, что идёт по WebSocket мимо этого кода.
+  let unsavedTraffic = 0;
+  const sockets = new Map<Socket, number>();
+  function countSocket(socket: Socket): void {
+    unsavedTraffic += socket.bytesWritten - (sockets.get(socket) ?? 0);
+    sockets.set(socket, socket.bytesWritten);
+  }
+  server.on("connection", (socket) => {
+    sockets.set(socket, 0);
+    socket.once("close", () => {
+      countSocket(socket);
+      sockets.delete(socket);
+    });
+  });
+  function saveTraffic(): boolean {
+    for (const socket of sockets.keys()) countSocket(socket);
+    if (unsavedTraffic === 0) return false;
+    const reached = traffic.add(unsavedTraffic);
+    unsavedTraffic = 0;
+    return reached;
+  }
+  const trafficTimer = setInterval(() => {
+    if (!saveTraffic()) return;
+    clearInterval(trafficTimer);
+    console.error("monthly traffic limit reached");
+    config.onTrafficLimit();
+  }, TRAFFIC_INTERVAL_MS);
+
   server.listen(config.port);
   await once(server, "listening");
 
   return {
     port: (server.address() as AddressInfo).port,
     async close() {
+      clearInterval(trafficTimer);
       const closed = once(server, "close");
       server.close();
       await relay[Symbol.asyncDispose]();
@@ -154,6 +202,8 @@ export async function startSyncServer(config: SyncServerConfig): Promise<SyncSer
       await closed;
       await run[Symbol.asyncDispose]();
       registry.close();
+      saveTraffic();
+      traffic.close();
     },
   };
 }

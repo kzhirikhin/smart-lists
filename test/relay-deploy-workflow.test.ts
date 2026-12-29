@@ -58,6 +58,15 @@ describe("настройки сервера синхронизации", () => {
     expect(fly).toMatch(/^ {2}scheduled_snapshots = false$/m);
   });
 
+  it("выключенный сервер сам не включается, предел трафика задан", () => {
+    // Программа, которая сама закончила работу, остаётся выключенной…
+    expect(fly).toMatch(/^\[\[restart\]\]\n {2}policy = "on-failure"$/m);
+    // …и чужой запрос её не будит.
+    expect(fly).toMatch(/^ {2}auto_start_machines = false$/m);
+    expect(fly).not.toContain("min_machines_running");
+    expect(fly).toMatch(/^ {2}RELAY_MAX_MONTHLY_TRAFFIC_BYTES = "21474836480"$/m);
+  });
+
   it("наружу — только HTTPS, адрес устройства берётся у прокси Fly", () => {
     expect(fly).toMatch(/^ {2}force_https = true$/m);
     expect(fly).not.toContain("[[services]]");

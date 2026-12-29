@@ -9,6 +9,14 @@ kill_signal = "SIGTERM"
   RELAY_ACCESS_HASH = "0000000000000000000000000000000000000000000000000000000000000000"
   # Этот заголовок ставит прокси Fly, значение от клиента он заменяет.
   RELAY_CLIENT_IP_HEADER = "fly-client-ip"
+  # 20 ГиБ исходящего трафика в месяц. Дальше сервер выключается сам, а
+  # включает его человек: docs/sync-server.md.
+  RELAY_MAX_MONTHLY_TRAFFIC_BYTES = "21474836480"
+
+# Упавшую программу Fly запускает снова, а завершившуюся без ошибки оставляет
+# выключенной: на этом держится остановка по пределу трафика.
+[[restart]]
+  policy = "on-failure"
 
 [[vm]]
   size = "shared-cpu-1x"
@@ -27,8 +35,8 @@ kill_signal = "SIGTERM"
   force_https = true
   # Устройства держат постоянное подключение, засыпать серверу нельзя.
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  # Выключенный сервер не должен проснуться от чужого запроса.
+  auto_start_machines = false
 
   [http_service.concurrency]
     type = "connections"

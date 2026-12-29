@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readdirSync, statSync } from "node:fs";
-import { createServer, type AddressInfo } from "node:net";
+import { connect, createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -51,6 +51,37 @@ test("процесс запускается по настройкам, хран�
 
   child.kill("SIGTERM");
   assert.deepEqual(await exited, [0, null]);
+});
+
+test("на пределе трафика процесс сам завершается без ошибки, а запущенный снова работает", async () => {
+  const port = await freePort();
+  const start = () =>
+    spawn(process.execPath, [MAIN], {
+      stdio: "ignore",
+      env: {
+        PORT: String(port),
+        RELAY_DATA_DIR: dataDir,
+        RELAY_ACCESS_HASH: "a".repeat(64),
+        RELAY_MAX_MONTHLY_TRAFFIC_BYTES: "30000",
+      },
+    });
+  const dataDir = join(mkdtempSync(join(tmpdir(), "relay-main-")), "data");
+  const child = start();
+  const exited = once(child, "exit");
+  assert.equal(await waitForHealth(port), 200);
+  // Незаконченный запрос чужого устройства остановке не мешает.
+  const hanging = connect(port, "127.0.0.1").on("error", () => {});
+  hanging.write("GET /owners HTTP/1.1\r\n");
+  for (let i = 0; i < 4; i++) await fetch(`http://127.0.0.1:${port}/owners`);
+  // С кодом 0 хостинг программу не перезапускает.
+  assert.deepEqual(await exited, [0, null]);
+  hanging.destroy();
+
+  const again = start();
+  assert.equal(await waitForHealth(port), 200);
+  const stopped = once(again, "exit");
+  again.kill("SIGTERM");
+  assert.deepEqual(await stopped, [0, null]);
 });
 
 test("с неверными настройками процесс не запускается", async () => {

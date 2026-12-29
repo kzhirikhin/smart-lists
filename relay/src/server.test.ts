@@ -208,6 +208,59 @@ describe("частота запросов", () => {
   });
 });
 
+describe("предел трафика", () => {
+  /** Сервер и обещание, которое исполнится, когда он попросит себя остановить. */
+  async function startLimited(maxMonthlyTrafficBytes: number) {
+    let calls = 0;
+    let stop = () => {};
+    const reached = new Promise<void>((resolve) => (stop = resolve));
+    const server = await startTestServer({ maxMonthlyTrafficBytes, onTrafficLimit: () => (calls++, stop()) });
+    return { server, reached, calls: () => calls };
+  }
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 1_500));
+
+  test("в счёт идут и отказы без ключа, просьба остановиться одна", async () => {
+    const { server, reached, calls } = await startLimited(5 * 8 * 1024);
+    for (let i = 0; i < 4; i++) assert.equal((await server.request("GET", "/owners")).status, 401);
+    await pause();
+    assert.equal(calls(), 0);
+    await server.request("GET", "/owners");
+    await reached;
+    await server.request("GET", "/owners");
+    await pause();
+    assert.equal(calls(), 1);
+    await server.close();
+  });
+
+  test("в счёт идёт то, что уходит по открытому подключению", async () => {
+    const limit = 200 * 1024;
+    const { server, reached, calls } = await startLimited(limit);
+    const owner = createTestOwner();
+    await server.owner("PUT", owner.id);
+    const [phone, laptop] = [await connectDevice(server, owner), await connectDevice(server, owner)];
+    laptop.sync();
+    await waitFor("подписка", () => laptop.replies.length === 1);
+    phone.send("а".repeat(50 * 1024));
+    await waitFor("первая запись", () => laptop.received.length === 1);
+    await pause();
+    assert.equal(calls(), 0);
+    phone.send("б".repeat(50 * 1024));
+    await reached;
+    for (const device of [phone, laptop]) device.close();
+    await server.close();
+  });
+
+  test("счёт переживает перезапуск", async () => {
+    const { server, reached, calls } = await startLimited(5 * 8 * 1024);
+    for (let i = 0; i < 3; i++) await server.request("GET", "/owners");
+    await server.restart();
+    assert.equal(calls(), 0);
+    for (let i = 0; i < 2; i++) await server.request("GET", "/owners");
+    await reached;
+    await server.close();
+  });
+});
+
 describe("удаление владельца", () => {
   let server: TestServer;
   before(async () => void (server = await startTestServer()));
