@@ -47,6 +47,7 @@ import {
   updateItemNote,
   updateListNote,
 } from "@/app/actions";
+import { exportCloudData } from "@/app/actions/export";
 import { createSpace, deleteSpace, renameSpace } from "@/app/actions/spaces";
 import {
   confirmUpload,
@@ -235,6 +236,7 @@ describe("действия соблюдают бюджет", () => {
     ["createSpace", () => createSpace("Пространство")],
     ["renameSpace", () => renameSpace("space_1", "Имя")],
     ["deleteSpace", () => deleteSpace("space_1", "Имя")],
+    ["exportCloudData", () => exportCloudData()],
     // Вложения стоят двух единиц бюджета (`requestUpload` + `confirmUpload`),
     // и обе половины, как и удаление, списывают его сразу после сессии — до
     // проверки S3 и до валидации. Поэтому S3 здесь не нужен.
